@@ -1,0 +1,3740 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Data Governance Adventure</title>
+        <style>
+            body {
+                margin: 0;
+                padding: 0;
+                background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+                font-family: Arial, sans-serif;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+                overflow: hidden;
+            }
+
+            #gameContainer {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 20px;
+                position: relative;
+                padding-bottom: 100px; /* Make room for mobile controls */
+            }
+
+            #gameCanvas {
+                border: 4px solid white;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                border-radius: 8px;
+                background: #87ceeb;
+            }
+
+            .game-button {
+                padding: 12px 24px;
+                font-size: 16px;
+                font-weight: bold;
+                color: white;
+                background: #f44336;
+                border: none;
+                border-radius: 8px;
+                cursor: pointer;
+                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+                transition: all 0.2s ease;
+                display: none;
+            }
+
+            .game-button:hover {
+                background: #d32f2f;
+                transform: translateY(-2px);
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+            }
+
+            .game-button:active {
+                transform: translateY(0);
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            }
+
+            .game-button.visible {
+                display: block;
+            }
+
+            /* Mobile touch controls */
+            #mobileControls {
+                position: absolute;
+                bottom: -80px;
+                left: 50%;
+                transform: translateX(-50%);
+                display: none;
+                flex-direction: row;
+                gap: 20px;
+                z-index: 1000;
+            }
+
+            #mobileControls.visible {
+                display: flex;
+            }
+
+            .mobile-controls-row {
+                display: flex;
+                justify-content: center;
+                gap: 15px;
+            }
+
+            .mobile-btn {
+                width: 60px;
+                height: 60px;
+                border: 3px solid white;
+                border-radius: 50%;
+                background: rgba(244, 67, 54, 0.9);
+                color: white;
+                font-size: 18px;
+                font-weight: bold;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                touch-action: manipulation;
+                user-select: none;
+                cursor: pointer;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                transition: all 0.1s ease;
+            }
+
+            .mobile-btn:active {
+                background: rgba(211, 47, 47, 0.9);
+                transform: scale(0.95);
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+            }
+
+            .mobile-btn.action-btn {
+                background: rgba(76, 175, 80, 0.9);
+                font-size: 14px;
+            }
+
+            .mobile-btn.action-btn:active {
+                background: rgba(56, 142, 60, 0.9);
+            }
+
+            @media (max-width: 900px) {
+                body {
+                    padding: 10px;
+                    min-height: 100vh;
+                    overflow: auto;
+                }
+
+                #gameContainer {
+                    width: 100%;
+                    max-width: 100vw;
+                }
+
+                #gameCanvas {
+                    width: 100%;
+                    max-width: 100vw;
+                    height: auto;
+                    border: 2px solid white;
+                }
+
+                video {
+                    width: 100% !important;
+                    max-width: 100vw !important;
+                    height: auto !important;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div id="gameContainer">
+            <canvas id="gameCanvas" width="800" height="600"></canvas>
+            <video id="introVideo" width="800" height="600" style="display: none;" preload="auto" muted playsinline>
+                <source src="videos/Intro.mp4" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+            <video id="characterVideo" width="400" height="600" style="display: none;" preload="auto" muted playsinline>
+                <source id="characterVideoSource" src="" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+            <video id="testingVideo" width="400" height="600" style="display: none;" preload="auto" muted playsinline>
+                <source id="testingVideoSource" src="" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+            <video id="dataQualityVideo" width="400" height="600" style="display: none;" preload="auto" muted playsinline>
+                <source id="dataQualityVideoSource" src="" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+            
+            <video id="winnerVideo" width="800" height="600" style="display: none;" preload="auto" muted playsinline>
+                <source id="winnerVideoSource" src="videos/Winner.mp4" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+            <button id="attackButton" class="game-button">
+                Attack (Spacebar)
+            </button>
+            <button id="restartButton" class="game-button">Try Again</button>
+            
+            <!-- Mobile Touch Controls -->
+            <div id="mobileControls">
+                <div class="mobile-btn" id="mobileLeft">←</div>
+                <div class="mobile-btn" id="mobileRight">→</div>
+                <div class="mobile-btn action-btn" id="mobileUp">↑<br>ENTER</div>
+                <div class="mobile-btn action-btn" id="mobileAttack">⚔<br>ATK</div>
+            </div>
+        </div>
+
+        <script>
+            // Game state object
+            const gameState = {
+                showIntro: true,
+                showVideoIntro: false,
+                showCharacterSelect: false,
+                showCharacterIntro: false,
+                showTestingIntro: false,
+                showDataQualityIntro: false,
+                showWorldIntro: false,
+                selectedCharacter: 0, // 0=LDM Owner, 1=EDW Steward, 2=LDM Member
+                currentWorld: 1, // 1=Modelling, 2=Testing, 3=Data Quality
+                currentQuestion: 1, // 1-3 questions per world
+                playerX: 100,
+                playerY: 475,
+                hasHelmet: false,
+                hasArmor: false,
+                hasSword: false,
+                isMoving: false,
+                direction: 1,
+                animationFrame: 0,
+                monsterAnimation: false,
+                monsterFrame: 0,
+                equipmentAnimation: false,
+                equipmentFrame: 0,
+                equipmentRewardText: "",
+                bossFight: false,
+                bossHealth: 100,
+                bossMaxHealth: 100,
+                bossHit: false,
+                bossHitFrame: 0,
+                attackCooldown: 0,
+                gameWon: false,
+                gameOver: false,
+                bossDefeated: false,
+                victoryDelayStart: 0,
+                bossDisappearing: false,
+                bossDisappearFrame: 0,
+                completedCharacters: [], // Track which characters have been completed
+                startButton: { x: 300, y: 400, width: 200, height: 50 },
+ // TEMP - REMOVE BEFORE FINAL
+                nextRoomButton: { x: 300, y: 500, width: 200, height: 50 },
+                worldIntroButton: { x: 300, y: 450, width: 200, height: 50 },
+                characterSelectButton: { x: 300, y: 520, width: 200, height: 50 },
+                characterIntroButton: { x: 450, y: 520, width: 300, height: 50 },
+                testingIntroButton: { x: 450, y: 520, width: 300, height: 50 },
+                dataQualityIntroButton: { x: 420, y: 520, width: 360, height: 50 },
+                documentationLink: { x: 250, y: 540, width: 300, height: 30 },
+                characterButtons: [
+                    { x: 130, y: 450, width: 140, height: 50 },
+                    { x: 330, y: 450, width: 140, height: 50 },
+                    { x: 530, y: 450, width: 140, height: 50 },
+                ],
+            };
+
+            // Character data
+            const characters = [
+                {
+                    name: "LDM Entity Group Owner",
+                    description:
+                        "Owner and accoutable for the Entity Group",
+                    color: "#2c3e50", // Dark blue-gray suit
+                },
+                {
+                    name: "EDW Data Steward",
+                    description: "Business Data expert responsible for testing and data quality",
+                    color: "#34495e", // Blue suit
+                },
+                {
+                    name: "LDM Entity Group Member",
+                    description:
+                        "Collaborative team member supporting Entity Group from other Business Unit",
+                    color: "#2c3e50", // Dark blue-gray suit
+                },
+            ];
+
+            // World data with questions and answers
+            const worlds = {
+                1: {
+                    // Modelling World - Architect's Tower
+                    name: "Modelling World",
+                    theme: "Architect's Tower",
+                    equipment: "Helmet of Modelling",
+                    intro: "Welcome to the Architect's Tower! Here you'll master the art of data modelling. Complete all questions to earn the Helmet of Modelling and proceed to the next world.",
+                    questions: [
+                        [
+                            // LDM Entity Group Owner questions
+                            {
+                                question:
+                                    "What of the following is a task for the LDM Entity Owner before modelling starts?",
+                                answers: [
+                                    "Nothing, just wait for the Modeller to figure everything out",
+                                    "Make sure that the Working Group has the right members",
+                                    "Conduct user trainings",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "What is one of the key responsibilities of the LDM Entity Group Owner during the modelling phase?",
+                                answers: [
+                                    "Writing and maintaining technical documentation",
+                                    "Provide business requirements to the Modeller for every Entity",
+                                    "Conducting user training sessions",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "During the modelling phase, the LDM Entity Group Owner is expected to:",
+                                answers: [
+                                    "Review and approve the Logical Design of the relevant entity",
+                                    "Develop ETL pipelines",
+                                    "Designing the logical data model",
+                                ],
+                                correct: 0,
+                            },
+                        ],
+                        [
+                            // EDW Data Steward questions
+                            {
+                                question:
+                                    "What is a key responsibility of the EDW Data Steward during the modelling phase?",
+                                answers: [
+                                    "Designing the logical data model",
+                                    "Assisting the LDM Entity Group Owner with defining requirements",
+                                    "Approving business glossary terms",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "During modelling, the EDW Data Steward is expected to:",
+                                answers: [
+                                    "Reviewing the Logical Design together with LDM Entity Group Owner",
+                                    "Develop ETL pipelines",
+                                    "Approve data access requests",
+                                ],
+                                correct: 0,
+                            },
+                        ],
+                        [
+                            // LDM Entity Group Member questions
+                            {
+                                question:
+                                    "What is a modelling responsibility of the LDM Entity Group Member?",
+                                answers: [
+                                    "Approving the data warehouse architecture",
+                                    "Supporting logical design of the relevant entity based on business requirements",
+                                    "Managing the data lake infrastructure",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "During modelling, the LDM Entity Group Member must:",
+                                answers: [
+                                    "Provide business expert knowledge to the Modeller",
+                                    "Approve data access requests",
+                                    "Write ETL code",
+                                ],
+                                correct: 0,
+                            },
+                        ],
+                    ],
+                },
+                2: {
+                    // Testing World - Alchemist's Workshop
+                    name: "Testing World",
+                    theme: "Alchemist's Workshop",
+                    equipment: "Armor of Testing",
+                    intro: "Enter the Alchemist's Workshop! Here you'll learn the precise art of testing data. Master all questions to earn the Armor of Testing and continue your journey.",
+                    questions: [
+                        [
+                            // LDM Entity Group Owner questions
+                            {
+                                question:
+                                    "What is one of the key responsibilities of the LDM Entity Group Owner during the testing phase?",
+                                answers: [
+                                    "Conducting training sessions on data governance principles for stakeholders",
+                                    "Reviewing and approving test cases to ensure they meet quality standards",
+                                    "Implementing data security measures for the organization's databases",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "What is one of the key tasks for the LDM Entity Group Owner during the testing phase?",
+                                answers: [
+                                    "Performing data audits to ensure compliance with regulatory requirements",
+                                    "Coordinating with architecture groups to ensure data models fit within the overall data architecture",
+                                    "Validating test results to ensure data integrity and accuracy",
+                                ],
+                                correct: 2,
+                            },
+                        ],
+                        [
+                            // EDW Data Steward questions
+                            {
+                                question:
+                                    "What is a core testing responsibility of the EDW Data Steward?",
+                                answers: [
+                                    "Conducting Entity and Aggregate testing of EDW content",
+                                    "Writing test automation scripts",
+                                    "Managing the test environment",
+                                ],
+                                correct: 0,
+                            },
+                            {
+                                question:
+                                    "Which of the following best describes the EDW Data Steward's role in testing?",
+                                answers: [
+                                    "Validate UI design",
+                                    "Analyse and report data errors to the LDM Entity Group Owner and Test Manager",
+                                    "Manage sprint planning",
+                                ],
+                                correct: 1,
+                            },
+                        ],
+                        [
+                            // LDM Entity Group Member questions
+                            {
+                                question:
+                                    "What is a core testing responsibility of the LDM Entity Group Member?",
+                                answers: [
+                                    "Conducting Entity and Aggregated testing",
+                                    "Writing test automation scripts",
+                                    "Managing the test environment",
+                                ],
+                                correct: 0,
+                            },
+                            {
+                                question:
+                                    "During testing, the LDM Entity Group Member is expected to:",
+                                answers: [
+                                    "Lead the QA team",
+                                    "Support overall testing activities for the entity",
+                                    "Approve test plans",
+                                ],
+                                correct: 1,
+                            }
+                        ],
+                    ],
+                },
+                3: {
+                    // Data Quality World - Treasure Vault
+                    name: "Data Quality World",
+                    theme: "Treasure Vault",
+                    equipment: "Sword of Quality",
+                    intro: "Behold the Treasure Vault! Here lies the ultimate test of data quality mastery. Conquer all questions to claim the legendary Sword of Quality and face the final boss.",
+                    questions: [
+                        [
+                            // LDM Entity Group Owner questions
+                            {
+                                question:
+                                    "What is one of the key responsibilities of the LDM Entity Group Owner for Data Quality in production?",
+                                answers: [
+                                    "Managing cloud storage",
+                                    "Monitoring and reporting on data quality metrics",
+                                    "Implementing data security measures for the organization's databases",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "What is one of the key tasks for the LDM Entity Group Owner for Data Quality in production?",
+                                answers: [
+                                    "Developing the organization's data governance strategy",
+                                    "Monitoring data quality metrics and ensuring they meet established standards",
+                                    "Implementing data security measures for the organization's databases",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "During the production phase, the LDM Entity Group Owner is responsible for:",
+                                answers: [
+                                    "Conducting training sessions on data governance principles for stakeholders",
+                                    "Overseeing the implementation of data integration solutions",
+                                    "Identifying and resolving data quality issues found in production",
+                                ],
+                                correct: 2,
+                            },
+                        ],
+                        [
+                            // EDW Data Steward questions
+                            {
+                                question:
+                                    "What is a key data quality responsibility of the EDW Data Steward?",
+                                answers: [
+                                    "Define and manage data quality checks from the business unit perspective",
+                                    "Approve data retention policies",
+                                    "Design dashboards",
+                                ],
+                                correct: 0,
+                            },
+                            {
+                                question:
+                                    "In production, the EDW Data Steward is expected to:",
+                                answers: [
+                                    "Monitor data pipelines",
+                                    "Support data-related defect fixing in source systems",
+                                    "Manage user access rights",
+                                ],
+                                correct: 1,
+                            },
+                            {
+                                question:
+                                    "Which of the following is part of the EDW Data Steward's data quality role?",
+                                answers: [
+                                    "Conducting financial audits",
+                                    "Reporting data issues to the Central Data Team",
+                                    "Writing legal disclaimers",
+                                ],
+                                correct: 1,
+                            },
+                        ],
+                        [
+                            // LDM Entity Group Member questions
+                            {
+                                question:
+                                    "What is a key data quality responsibility of the LDM Entity Group Member?",
+                                answers: [
+                                    "Provide relevant data quality rules from the business unit perspective",
+                                    "Approve data retention policies",
+                                    "Design dashboards",
+                                ],
+                                correct: 0,
+                            },
+                            {
+                                question:
+                                    "Which of the following is part of the LDM Entity Group Member's data quality role?",
+                                answers: [
+                                    "Conducting financial audits",
+                                    "Supporting the LDM Entity Group Owner in ensuring data correctness",
+                                    "Writing legal disclaimers",
+                                ],
+                                correct: 1,
+                            },
+                        ],
+                    ],
+                },
+            };
+
+            // Canvas and context
+            const canvas = document.getElementById("gameCanvas");
+            const ctx = canvas.getContext("2d");
+            const attackButton = document.getElementById("attackButton");
+            const restartButton = document.getElementById("restartButton");
+
+            // Audio setup
+            let backgroundMusic = null;
+            let bossFightMusic = null;
+            let gameOverSound = null;
+            let correctAnswerSound = null;
+            let hitSound = null;
+            let victorySound = null;
+            let isMuted = false; // Start unmuted by default
+            let audioEnabled = false; // Track if user has interacted to enable audio
+
+            // Mobile detection and touch controls
+            let isMobileDevice = false;
+            let mobileControls = null;
+
+            function detectMobileDevice() {
+                const userAgent = navigator.userAgent;
+                const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+                const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+                const isSmallScreen = window.innerWidth <= 900 || window.innerHeight <= 600;
+                
+                return isMobile || (hasTouch && isSmallScreen);
+            }
+
+            function initializeMobileControls() {
+                isMobileDevice = detectMobileDevice();
+                mobileControls = document.getElementById('mobileControls');
+                
+                if (isMobileDevice && mobileControls) {
+                    console.log("Mobile device detected - showing touch controls");
+                    mobileControls.classList.add('visible');
+                    setupMobileTouchControls();
+                } else {
+                    console.log("Desktop detected - hiding touch controls");
+                    if (mobileControls) {
+                        mobileControls.classList.remove('visible');
+                    }
+                }
+            }
+
+            // Track current mobile touch states
+            let mobileControlState = {
+                left: false,
+                right: false
+            };
+
+            function setupMobileTouchControls() {
+                // Get mobile control elements (only the 4 needed)
+                const mobileUp = document.getElementById('mobileUp');
+                const mobileLeft = document.getElementById('mobileLeft');
+                const mobileRight = document.getElementById('mobileRight');
+                const mobileAttack = document.getElementById('mobileAttack');
+
+                // Touch event handlers for UP (ENTER) button
+                if (mobileUp) {
+                    mobileUp.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        simulateKeyPress('ArrowUp');
+                        console.log("Mobile control: ArrowUp pressed");
+                    });
+                }
+
+                // Touch event handlers for LEFT button
+                if (mobileLeft) {
+                    mobileLeft.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        mobileControlState.left = true;
+                        simulateKeyDown('ArrowLeft');
+                        console.log("Mobile control: ArrowLeft pressed");
+                    });
+                    mobileLeft.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        mobileControlState.left = false;
+                        simulateKeyUp('ArrowLeft');
+                        console.log("Mobile control: ArrowLeft released");
+                    });
+                    mobileLeft.addEventListener('touchcancel', (e) => {
+                        e.preventDefault();
+                        mobileControlState.left = false;
+                        simulateKeyUp('ArrowLeft');
+                        console.log("Mobile control: ArrowLeft cancelled");
+                    });
+                }
+
+                // Touch event handlers for RIGHT button
+                if (mobileRight) {
+                    mobileRight.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        mobileControlState.right = true;
+                        simulateKeyDown('ArrowRight');
+                        console.log("Mobile control: ArrowRight pressed");
+                    });
+                    mobileRight.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        mobileControlState.right = false;
+                        simulateKeyUp('ArrowRight');
+                        console.log("Mobile control: ArrowRight released");
+                    });
+                    mobileRight.addEventListener('touchcancel', (e) => {
+                        e.preventDefault();
+                        mobileControlState.right = false;
+                        simulateKeyUp('ArrowRight');
+                        console.log("Mobile control: ArrowRight cancelled");
+                    });
+                }
+
+                // Touch event handlers for ATTACK button
+                if (mobileAttack) {
+                    mobileAttack.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        simulateKeyPress(' '); // Spacebar for attack
+                        console.log("Mobile control: Attack pressed");
+                    });
+                }
+            }
+
+            function simulateKeyPress(key) {
+                // Enable audio on first interaction
+                enableAudioForVideos();
+                
+                // Create and dispatch keyboard event (single press)
+                const event = new KeyboardEvent('keydown', {
+                    key: key,
+                    code: key,
+                    keyCode: getKeyCode(key),
+                    which: getKeyCode(key),
+                    bubbles: true
+                });
+                document.dispatchEvent(event);
+            }
+
+            function simulateKeyDown(key) {
+                // Enable audio on first interaction
+                enableAudioForVideos();
+                
+                // Create and dispatch keydown event (continuous press)
+                const event = new KeyboardEvent('keydown', {
+                    key: key,
+                    code: key,
+                    keyCode: getKeyCode(key),
+                    which: getKeyCode(key),
+                    bubbles: true
+                });
+                document.dispatchEvent(event);
+            }
+
+            function simulateKeyUp(key) {
+                // Create and dispatch keyup event (release)
+                const event = new KeyboardEvent('keyup', {
+                    key: key,
+                    code: key,
+                    keyCode: getKeyCode(key),
+                    which: getKeyCode(key),
+                    bubbles: true
+                });
+                document.dispatchEvent(event);
+            }
+
+            function getKeyCode(key) {
+                const keyCodes = {
+                    'ArrowUp': 38,
+                    'ArrowDown': 40,
+                    'ArrowLeft': 37,
+                    'ArrowRight': 39,
+                    ' ': 32, // Spacebar
+                    'KeyM': 77
+                };
+                return keyCodes[key] || 0;
+            }
+
+            function enableAudioForVideos() {
+                if (!audioEnabled) {
+                    audioEnabled = true;
+                    console.log("Audio enabled after user interaction");
+                    
+                    // Unmute all video elements
+                    const videos = ['introVideo', 'characterVideo', 'testingVideo', 'dataQualityVideo', 'winnerVideo'];
+                    videos.forEach(videoId => {
+                        const video = document.getElementById(videoId);
+                        if (video) {
+                            video.muted = false;
+                            console.log(`${videoId} unmuted`);
+                        }
+                    });
+                }
+            }
+
+            function playVideoWithAudio(video, videoName) {
+                if (video) {
+                    // Ensure video is unmuted if audio is enabled
+                    if (audioEnabled) {
+                        video.muted = false;
+                    }
+                    video.currentTime = 0;
+                    video.volume = 1.0;
+                    const playPromise = video.play();
+                    if (playPromise !== undefined) {
+                        playPromise.then(() => {
+                            console.log(`${videoName} started playing successfully`);
+                        }).catch(e => {
+                            console.log(`${videoName} autoplay prevented:`, e);
+                        });
+                    }
+                }
+            }
+
+            function initializeAudio() {
+                if (!backgroundMusic) {
+                    backgroundMusic = new Audio("main-theme.mp3");
+                    backgroundMusic.loop = true;
+                    backgroundMusic.volume = 0.3;
+                    console.log("Background music initialized");
+                }
+                if (!bossFightMusic) {
+                    bossFightMusic = new Audio("boss-fight.mp3");
+                    bossFightMusic.loop = true;
+                    bossFightMusic.volume = 0.4;
+                    console.log("Boss fight music initialized");
+                }
+                if (!gameOverSound) {
+                    gameOverSound = new Audio("game-over.mp3");
+                    gameOverSound.volume = 0.5;
+                    console.log("Game over sound initialized");
+                }
+                if (!correctAnswerSound) {
+                    correctAnswerSound = new Audio("correct-answer.mp3");
+                    correctAnswerSound.volume = 0.6;
+                    console.log("Correct answer sound initialized");
+                }
+                if (!hitSound) {
+                    hitSound = new Audio("hit.mp3");
+                    hitSound.volume = 0.7;
+                    console.log("Hit sound initialized");
+                }
+                if (!victorySound) {
+                    victorySound = new Audio("victory.mp3");
+                    victorySound.volume = 0.8;
+                    console.log("Victory sound initialized");
+                }
+            }
+
+            function playBackgroundMusic() {
+                if (backgroundMusic && !isMuted) {
+                    backgroundMusic.play().catch((error) => {
+                        console.log("Background music play prevented:", error);
+                    });
+                    console.log("Background music playing");
+                }
+            }
+
+            function stopBackgroundMusic() {
+                if (backgroundMusic) {
+                    backgroundMusic.pause();
+                    backgroundMusic.currentTime = 0;
+                    console.log("Background music stopped");
+                }
+            }
+
+            function playBossFightMusic() {
+                // Stop background music first
+                stopBackgroundMusic();
+
+                if (bossFightMusic && !isMuted) {
+                    bossFightMusic.play().catch((error) => {
+                        console.log("Boss fight music play prevented:", error);
+                    });
+                    console.log("Boss fight music playing");
+                }
+            }
+
+            function stopBossFightMusic() {
+                if (bossFightMusic) {
+                    bossFightMusic.pause();
+                    bossFightMusic.currentTime = 0;
+                    console.log("Boss fight music stopped");
+                }
+            }
+
+            function playGameOverSound() {
+                if (gameOverSound && !isMuted) {
+                    // Clone the sound to allow overlapping playback if needed
+                    const soundClone = gameOverSound.cloneNode();
+                    soundClone.volume = 0.5;
+                    soundClone.play().catch(error => {
+                        console.log("Game over sound play prevented:", error);
+                    });
+                    console.log("Game over sound playing");
+                }
+            }
+
+            function playCorrectAnswerSound() {
+                if (correctAnswerSound && !isMuted) {
+                    // Clone the sound to allow overlapping playback if needed
+                    const soundClone = correctAnswerSound.cloneNode();
+                    soundClone.volume = 0.6;
+                    soundClone.play().catch(error => {
+                        console.log("Correct answer sound play prevented:", error);
+                    });
+                    console.log("Correct answer sound playing");
+                }
+            }
+
+            function playHitSound() {
+                if (hitSound && !isMuted) {
+                    // Clone the sound to allow overlapping playback if needed
+                    const soundClone = hitSound.cloneNode();
+                    soundClone.volume = 0.7;
+                    soundClone.play().catch(error => {
+                        console.log("Hit sound play prevented:", error);
+                    });
+                    console.log("Hit sound playing");
+                }
+            }
+
+            function playVictorySound() {
+                if (victorySound && !isMuted) {
+                    // Play victory sound (not cloned since it should only play once)
+                    victorySound.currentTime = 0;
+                    victorySound.volume = 0.8;
+                    victorySound.play().catch(error => {
+                        console.log("Victory sound play prevented:", error);
+                    });
+                    console.log("Victory sound playing");
+                }
+            }
+
+            function toggleMute() {
+                isMuted = !isMuted;
+                if (isMuted) {
+                    stopBackgroundMusic();
+                    stopBossFightMusic();
+                } else {
+                    // Resume appropriate music based on game state
+                    if (gameState.bossFight) {
+                        playBossFightMusic();
+                    } else if (!gameState.showIntro) {
+                        playBackgroundMusic();
+                    }
+                }
+                console.log(`Sound ${isMuted ? "muted" : "unmuted"}`);
+            }
+
+            // Input handling
+            const keys = {};
+
+            document.addEventListener("keydown", (e) => {
+                keys[e.code] = true;
+                console.log("Key pressed:", e.code);
+
+                // Toggle mute with 'M' key
+                if (e.code === "KeyM") {
+                    toggleMute();
+                }
+            });
+
+            document.addEventListener("keyup", (e) => {
+                keys[e.code] = false;
+            });
+
+            // Mouse handling for canvas clicks
+            canvas.addEventListener("click", (e) => {
+                // Enable audio on first user interaction
+                enableAudioForVideos();
+                
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                handleCanvasClick(x, y);
+            });
+
+            // Button event handlers
+            attackButton.addEventListener("click", () => {
+                enableAudioForVideos();
+                if (gameState.bossFight && gameState.attackCooldown <= 0) {
+                    performAttack();
+                }
+            });
+
+            restartButton.addEventListener("click", () => {
+                enableAudioForVideos();
+                
+                // If all characters are completed, prevent any action
+                if (gameState.completedCharacters.length === 3 && gameState.gameWon) {
+                    return; // Do nothing when all characters are completed
+                }
+                
+                // Check if we're in game over state vs victory state
+                if (gameState.gameOver) {
+                    restartCurrentWorld();
+                } else {
+                    returnToCharacterSelect(); // Return to character select for victory state
+                }
+            });
+
+            function handleCanvasClick(x, y) {
+                // Start button on intro screen
+                if (gameState.showIntro) {
+                    const btn = gameState.startButton;
+                    if (
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showIntro = false;
+                        gameState.showVideoIntro = true;
+                        // Initialize audio but don't start background music yet
+                        initializeAudio();
+                        // Start the intro video with audio
+                        const video = document.getElementById("introVideo");
+                        playVideoWithAudio(video, "Video");
+                    }
+
+
+                }
+
+                // Character select button on video intro screen
+                if (gameState.showVideoIntro) {
+                    const btn = gameState.characterSelectButton;
+                    const video = document.getElementById("introVideo");
+                    // Only allow clicking if video has ended or after 3 seconds
+                    if ((!video || video.ended || video.currentTime > 3) &&
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showVideoIntro = false;
+                        gameState.showCharacterSelect = true;
+                        // Pause the video and start background music
+                        if (video) {
+                            video.pause();
+                        }
+                        playBackgroundMusic();
+                    }
+                }
+
+                // Character intro button
+                if (gameState.showCharacterIntro) {
+                    const btn = gameState.characterIntroButton;
+                    const video = document.getElementById("characterVideo");
+                    // Only allow clicking if video has ended or after 5 seconds (matches working videos)
+                    const canClick = !video || video.ended || video.currentTime > 5;
+                    
+                    if (canClick &&
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showCharacterIntro = false;
+                        gameState.showWorldIntro = true;
+                        // Pause the character video and resume background music
+                        if (video) {
+                            video.pause();
+                        }
+                        playBackgroundMusic();
+                    }
+                }
+
+                // Testing intro button
+                if (gameState.showTestingIntro) {
+                    const btn = gameState.testingIntroButton;
+                    const video = document.getElementById("testingVideo");
+                    // Only allow clicking if video has ended or after 5 seconds
+                    if ((!video || video.ended || video.currentTime > 5) &&
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showTestingIntro = false;
+                        gameState.showWorldIntro = true;
+                        // Pause the testing video and resume background music
+                        if (video) {
+                            video.pause();
+                        }
+                        playBackgroundMusic();
+                    }
+                }
+
+                // Data Quality intro button
+                if (gameState.showDataQualityIntro) {
+                    const btn = gameState.dataQualityIntroButton;
+                    const video = document.getElementById("dataQualityVideo");
+                    // Only allow clicking if video has ended or after 5 seconds
+                    if ((!video || video.ended || video.currentTime > 5) &&
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showDataQualityIntro = false;
+                        gameState.showWorldIntro = true;
+                        // Pause the data quality video and resume background music
+                        if (video) {
+                            video.pause();
+                        }
+                        playBackgroundMusic();
+                    }
+                }
+
+                // Documentation link click
+                if (gameState.gameWon) {
+                    const link = gameState.documentationLink;
+                    if (x >= link.x &&
+                        x <= link.x + link.width &&
+                        y >= link.y &&
+                        y <= link.y + link.height
+                    ) {
+                        // Open the documentation link
+                        window.open("https://nibdata.nib.int/nibdataplatform/data-governance", "_blank");
+                    }
+                }
+
+                // Character selection buttons
+                if (gameState.showCharacterSelect) {
+                    for (
+                        let i = 0;
+                        i < gameState.characterButtons.length;
+                        i++
+                    ) {
+                        const btn = gameState.characterButtons[i];
+                        if (
+                            x >= btn.x &&
+                            x <= btn.x + btn.width &&
+                            y >= btn.y &&
+                            y <= btn.y + btn.height
+                        ) {
+                            // Don't allow selection of completed characters
+                            if (!gameState.completedCharacters.includes(i)) {
+                                gameState.selectedCharacter = i;
+                                gameState.showCharacterSelect = false;
+                                gameState.showCharacterIntro = true;
+                                // Load the appropriate character video
+                                loadCharacterVideo(i);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // World intro button
+                if (gameState.showWorldIntro) {
+                    const btn = gameState.worldIntroButton;
+                    if (
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        gameState.showWorldIntro = false;
+                    }
+                }
+
+                // Next room button during equipment animation
+                if (gameState.equipmentAnimation) {
+                    const btn = gameState.nextRoomButton;
+                    if (
+                        x >= btn.x &&
+                        x <= btn.x + btn.width &&
+                        y >= btn.y &&
+                        y <= btn.y + btn.height
+                    ) {
+                        nextRoom();
+                    }
+                }
+            }
+
+            function handleInput() {
+                if (
+                    gameState.showIntro ||
+                    gameState.equipmentAnimation ||
+                    gameState.monsterAnimation ||
+                    gameState.gameOver ||
+                    gameState.gameWon
+                ) {
+                    return;
+                }
+
+                // Movement
+                if (keys["ArrowLeft"] && gameState.playerX > 80) {
+                    gameState.playerX -= 5;
+                    gameState.isMoving = true;
+                    gameState.direction = -1;
+                } else if (keys["ArrowRight"] && gameState.playerX < 720) {
+                    gameState.playerX += 5;
+                    gameState.isMoving = true;
+                    gameState.direction = 1;
+                } else {
+                    gameState.isMoving = false;
+                }
+
+                // Enter door
+                if (keys["ArrowUp"]) {
+                    enterDoor();
+                    keys["ArrowUp"] = false; // Prevent multiple triggers
+                }
+
+                // Attack during boss fight
+                if (
+                    keys["Space"] &&
+                    gameState.bossFight &&
+                    gameState.attackCooldown <= 0
+                ) {
+                    performAttack();
+                    keys["Space"] = false; // Prevent multiple triggers
+                }
+            }
+
+            function enterDoor() {
+                if (gameState.bossFight) return;
+
+                const doorPositions = [200, 400, 600];
+                const tolerance = 50;
+
+                for (let i = 0; i < doorPositions.length; i++) {
+                    if (
+                        Math.abs(gameState.playerX - doorPositions[i]) <
+                        tolerance
+                    ) {
+                        const world = worlds[gameState.currentWorld];
+                        if (!world) return;
+
+                        const characterQuestions =
+                            world.questions[gameState.selectedCharacter];
+                        if (!characterQuestions) return;
+
+                        const question =
+                            characterQuestions[gameState.currentQuestion - 1];
+                        if (!question) return;
+
+                        if (i === question.correct) {
+                            // Correct answer - advance to next question
+                            playCorrectAnswerSound();
+                            gameState.currentQuestion++;
+                            gameState.playerX = 100; // Reset player position
+
+                            // Check if world is complete - use actual question count for current character
+                            const characterQuestions =
+                                world.questions[gameState.selectedCharacter];
+                            if (
+                                gameState.currentQuestion >
+                                characterQuestions.length
+                            ) {
+                                // World completed - show equipment reward
+                                gameState.equipmentAnimation = true;
+                                gameState.equipmentFrame = 0;
+                                gameState.equipmentRewardText = world.equipment;
+
+                                // Grant equipment
+                                if (gameState.currentWorld === 1)
+                                    gameState.hasHelmet = true;
+                                else if (gameState.currentWorld === 2)
+                                    gameState.hasArmor = true;
+                                else if (gameState.currentWorld === 3)
+                                    gameState.hasSword = true;
+                            }
+                        } else {
+                            // Wrong answer - trigger monster
+                            gameState.monsterAnimation = true;
+                            gameState.monsterFrame = 0;
+                            playGameOverSound();
+                        }
+                        break;
+                    }
+                }
+            }
+
+            function nextRoom() {
+                gameState.equipmentAnimation = false;
+                gameState.currentWorld++;
+                gameState.currentQuestion = 1;
+                gameState.playerX = 100;
+
+                if (gameState.currentWorld > 3) {
+                    // Start boss fight
+                    gameState.bossFight = true;
+                    gameState.playerX = 150;
+                    gameState.playerY = 450;
+                    attackButton.classList.add("visible");
+                    playBossFightMusic();
+                } else if (gameState.currentWorld === 2) {
+                    // After completing Modelling World, show Testing intro
+                    gameState.showTestingIntro = true;
+                    loadTestingVideo(gameState.selectedCharacter);
+                } else if (gameState.currentWorld === 3) {
+                    // After completing Testing World, show Data Quality intro
+                    gameState.showDataQualityIntro = true;
+                    loadDataQualityVideo(gameState.selectedCharacter);
+                } else {
+                    // Show world intro for other worlds
+                    gameState.showWorldIntro = true;
+                }
+            }
+
+            function performAttack() {
+                const damage = Math.floor(Math.random() * 6) + 10; // 10-15 damage
+                gameState.bossHealth = Math.max(
+                    0,
+                    gameState.bossHealth - damage,
+                );
+                gameState.bossHit = true;
+                gameState.bossHitFrame = 0;
+                gameState.attackCooldown = 30; // 30 frames cooldown
+                playHitSound();
+
+                console.log(
+                    `Player attacks for ${damage} damage! Boss health: ${gameState.bossHealth}`,
+                );
+
+                if (gameState.bossHealth <= 0) {
+                    gameState.bossDisappearing = true;
+                    gameState.bossDisappearFrame = 0;
+                    gameState.bossDefeated = true;
+                    gameState.victoryDelayStart = Date.now();
+                    attackButton.classList.remove("visible");
+                    stopBossFightMusic();
+                    // Mute all music and don't play victory sound
+                    stopBackgroundMusic();
+                }
+            }
+
+            function loadTestingVideo(characterIndex) {
+                const videoFiles = [
+                    "videos/owner-testing.mp4",
+                    "videos/steward-testing.mp4", 
+                    "videos/member-testing.mp4"
+                ];
+                
+                const video = document.getElementById("testingVideo");
+                const source = document.getElementById("testingVideoSource");
+                
+                if (video && source) {
+                    source.src = videoFiles[characterIndex];
+                    video.load(); // Reload the video with new source
+                    
+                    // Mute background music during testing video
+                    if (backgroundMusic && !backgroundMusic.paused) {
+                        backgroundMusic.pause();
+                        console.log("Background music paused for testing video");
+                    }
+                    
+                    // Start playing the video
+                    playVideoWithAudio(video, "Testing video");
+                }
+            }
+
+            function loadWinnerVideo() {
+                const video = document.getElementById("winnerVideo");
+                
+                if (video) {
+                    // Start playing the winner video
+                    playVideoWithAudio(video, "Winner video");
+                }
+            }
+
+            function loadDataQualityVideo(characterIndex) {
+                const videoFiles = [
+                    "videos/owner-dataquality.mp4",
+                    "videos/steward-dataquality.mp4", 
+                    "videos/member-dataquality.mp4"
+                ];
+                
+                const video = document.getElementById("dataQualityVideo");
+                const source = document.getElementById("dataQualityVideoSource");
+                
+                if (video && source) {
+                    source.src = videoFiles[characterIndex];
+                    video.load(); // Reload the video with new source
+                    
+                    // Mute background music during data quality video
+                    if (backgroundMusic && !backgroundMusic.paused) {
+                        backgroundMusic.pause();
+                        console.log("Background music paused for data quality video");
+                    }
+                    
+                    // Start playing the video
+                    playVideoWithAudio(video, "Data quality video");
+                }
+            }
+
+            function loadCharacterVideo(characterIndex) {
+                const videoFiles = [
+                    "videos/owner-intro-working.mp4",
+                    "videos/steward-intro-working.mp4", 
+                    "videos/member-intro-working.mp4"
+                ];
+                
+                const video = document.getElementById("characterVideo");
+                const source = document.getElementById("characterVideoSource");
+                
+                console.log("Character video loading attempt:", {
+                    characterIndex,
+                    videoFile: videoFiles[characterIndex],
+                    videoElement: !!video,
+                    sourceElement: !!source
+                });
+                
+                if (video && source) {
+                    source.src = videoFiles[characterIndex];
+                    video.load(); // Reload the video with new source
+                    
+                    // Mute background music during character video
+                    if (backgroundMusic && !backgroundMusic.paused) {
+                        backgroundMusic.pause();
+                        console.log("Background music paused for character video");
+                    }
+                    
+                    // Start playing the video
+                    playVideoWithAudio(video, "Character video");
+                } else {
+                    console.error("Character video elements not found!", { video: !!video, source: !!source });
+                }
+            }
+
+            function restartGame() {
+                // Reset all game state
+                Object.assign(gameState, {
+                    showIntro: true,
+                    showVideoIntro: false,
+                    showCharacterSelect: false,
+                    showCharacterIntro: false,
+                    showTestingIntro: false,
+                    showDataQualityIntro: false,
+                    showWorldIntro: false,
+                    selectedCharacter: 0,
+                    currentWorld: 1,
+                    currentQuestion: 1,
+                    playerX: 100,
+                    playerY: 475,
+                    hasHelmet: false,
+                    hasArmor: false,
+                    hasSword: false,
+                    isMoving: false,
+                    direction: 1,
+                    animationFrame: 0,
+                    monsterAnimation: false,
+                    monsterFrame: 0,
+                    equipmentAnimation: false,
+                    equipmentFrame: 0,
+                    equipmentRewardText: "",
+                    bossFight: false,
+                    bossHealth: 100,
+                    bossMaxHealth: 100,
+                    bossHit: false,
+                    bossHitFrame: 0,
+                    attackCooldown: 0,
+                    gameWon: false,
+                    gameOver: false,
+                });
+
+                attackButton.classList.remove("visible");
+                restartButton.classList.remove("visible");
+
+                // Stop all music when restarting
+                stopBackgroundMusic();
+                stopBossFightMusic();
+            }
+
+
+
+            function returnToCharacterSelect() {
+                // Stop and mute winner video
+                const winnerVideo = document.getElementById("winnerVideo");
+                if (winnerVideo) {
+                    winnerVideo.pause();
+                    winnerVideo.currentTime = 0;
+                    winnerVideo.muted = true;
+                }
+
+                // Reset all game state except completed characters
+                Object.assign(gameState, {
+                    showIntro: false,
+                    showVideoIntro: false,
+                    showCharacterSelect: true, // Go to character select
+                    showCharacterIntro: false,
+                    showTestingIntro: false,
+                    showDataQualityIntro: false,
+                    showWorldIntro: false,
+                    selectedCharacter: 0,
+                    currentWorld: 1,
+                    currentQuestion: 1,
+                    playerX: 100,
+                    playerY: 475,
+                    hasHelmet: false,
+                    hasArmor: false,
+                    hasSword: false,
+                    isMoving: false,
+                    direction: 1,
+                    animationFrame: 0,
+                    monsterAnimation: false,
+                    monsterFrame: 0,
+                    equipmentAnimation: false,
+                    equipmentFrame: 0,
+                    equipmentRewardText: "",
+                    bossFight: false,
+                    bossHealth: 100,
+                    bossMaxHealth: 100,
+                    bossHit: false,
+                    bossHitFrame: 0,
+                    attackCooldown: 0,
+                    gameWon: false,
+                    gameOver: false,
+                    bossDefeated: false,
+                    victoryDelayStart: 0,
+                    // Keep completedCharacters array intact
+                });
+
+                attackButton.classList.remove("visible");
+                restartButton.classList.remove("visible");
+                stopBackgroundMusic();
+                stopBossFightMusic();
+            }
+
+            function restartCurrentWorld() {
+                // Store current world and character
+                const currentWorld = gameState.currentWorld;
+                const selectedCharacter = gameState.selectedCharacter;
+                
+                // Reset game state but keep world and character, go directly to first question
+                Object.assign(gameState, {
+                    showIntro: false,
+                    showVideoIntro: false,
+                    showCharacterSelect: false,
+                    showCharacterIntro: false,
+                    showTestingIntro: false,
+                    showDataQualityIntro: false,
+                    showWorldIntro: false,
+                    // Go directly to the world (no intro screens)
+                    selectedCharacter: selectedCharacter,
+                    currentWorld: currentWorld,
+                    currentQuestion: 1, // Reset to first question of current world
+                    playerX: 100,
+                    playerY: 475,
+                    hasHelmet: gameState.hasHelmet, // Keep earned equipment
+                    hasArmor: gameState.hasArmor,
+                    hasSword: gameState.hasSword,
+                    isMoving: false,
+                    direction: 1,
+                    animationFrame: 0,
+                    monsterAnimation: false,
+                    monsterFrame: 0,
+                    equipmentAnimation: false,
+                    equipmentFrame: 0,
+                    equipmentRewardText: "",
+                    bossFight: false,
+                    bossHealth: 100,
+                    bossMaxHealth: 100,
+                    bossHit: false,
+                    bossHitFrame: 0,
+                    attackCooldown: 0,
+                    gameWon: false,
+                    gameOver: false,
+                    bossDefeated: false,
+                    victoryDelayStart: 0,
+                });
+
+                attackButton.classList.remove("visible");
+                restartButton.classList.remove("visible");
+                playBackgroundMusic();
+            }
+
+            // Drawing functions
+            function drawIntroScreen() {
+                // Gradient background
+                const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                gradient.addColorStop(0, "#1e3c72");
+                gradient.addColorStop(1, "#2a5298");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 48px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Data Governance Adventure", 400, 150);
+
+                // Subtitle
+                ctx.fillStyle = "white";
+                ctx.font = "24px Arial";
+                ctx.fillText(
+                    "Master the principles of data governance",
+                    400,
+                    200,
+                );
+                ctx.fillText("and defeat the evil Bad Data!", 400, 230);
+
+                // Instructions
+                ctx.font = "18px Arial";
+                ctx.fillText(
+                    "Use Arrow Keys to move, Up Arrow to enter doors",
+                    400,
+                    300,
+                );
+                ctx.fillText("Spacebar to attack during boss fight", 400, 330);
+                ctx.fillText("Press M to toggle music", 400, 360);
+
+                // Start button
+                const btn = gameState.startButton;
+                ctx.fillStyle = "#f44336";
+                ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 20px Arial";
+                ctx.fillText(
+                    "Start Adventure",
+                    btn.x + btn.width / 2,
+                    btn.y + btn.height / 2 + 7,
+                );
+
+
+
+                // Animated corner icons
+                const time = Date.now() * 0.002;
+                drawAnimatedIcon(50, 50, time);
+                drawAnimatedIcon(750, 50, time + 1);
+                drawAnimatedIcon(50, 550, time + 2);
+                drawAnimatedIcon(750, 550, time + 3);
+            }
+
+            function drawAnimatedIcon(x, y, time) {
+                const bounce = Math.sin(time) * 5;
+
+                // Helmet
+                ctx.fillStyle = "#FFD700";
+                ctx.beginPath();
+                ctx.arc(x, y + bounce, 20, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Eye holes
+                ctx.fillStyle = "#000";
+                ctx.fillRect(x - 8, y + bounce - 5, 4, 6);
+                ctx.fillRect(x + 4, y + bounce - 5, 4, 6);
+            }
+
+            function drawMuteIndicator() {
+                // Show mute status in top-right corner
+                ctx.fillStyle = isMuted
+                    ? "rgba(255, 255, 255, 0.8)"
+                    : "rgba(255, 255, 255, 0.5)";
+                ctx.font = "14px Arial";
+                ctx.textAlign = "right";
+                ctx.fillText(`Music: ${isMuted ? "OFF" : "ON"}`, 790, 20);
+                ctx.fillText("(Press M)", 790, 35);
+            }
+
+            function drawCharacterSprite(x, y, characterIndex) {
+                const character = characters[characterIndex];
+
+                // Scale down for selection screen
+                const scale = 0.6;
+
+                // Suit body (jacket) - use character color
+                ctx.fillStyle = character.color;
+                ctx.fillRect(
+                    x - 15 * scale,
+                    y - 40 * scale,
+                    30 * scale,
+                    40 * scale,
+                );
+
+                // Shirt
+                ctx.fillStyle = "#ECF0F1";
+                ctx.fillRect(
+                    x - 12 * scale,
+                    y - 38 * scale,
+                    24 * scale,
+                    25 * scale,
+                );
+
+                // Tie
+                ctx.fillStyle = "#E74C3C";
+                ctx.fillRect(
+                    x - 3 * scale,
+                    y - 35 * scale,
+                    6 * scale,
+                    20 * scale,
+                );
+
+                // Head
+                ctx.fillStyle = "#FFDBAC";
+                ctx.beginPath();
+                ctx.arc(x, y - 50 * scale, 12 * scale, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Eyes
+                ctx.fillStyle = "#000";
+                ctx.fillRect(
+                    x - 5 * scale,
+                    y - 55 * scale,
+                    2 * scale,
+                    2 * scale,
+                );
+                ctx.fillRect(
+                    x + 3 * scale,
+                    y - 55 * scale,
+                    2 * scale,
+                    2 * scale,
+                );
+
+                // Character-specific accessories (scaled)
+                switch (characterIndex) {
+                    case 0: // LDM Entity Group Owner - Briefcase
+                        ctx.fillStyle = "#8B4513";
+                        ctx.fillRect(
+                            x + 18 * scale,
+                            y - 15 * scale,
+                            12 * scale,
+                            8 * scale,
+                        );
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(
+                            x + 18 * scale,
+                            y - 15 * scale,
+                            12 * scale,
+                            8 * scale,
+                        );
+                        break;
+                    case 1: // EDW Data Steward - Glasses
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(
+                            x - 6 * scale,
+                            y - 52 * scale,
+                            4 * scale,
+                            0,
+                            Math.PI * 2,
+                        );
+                        ctx.arc(
+                            x + 6 * scale,
+                            y - 52 * scale,
+                            4 * scale,
+                            0,
+                            Math.PI * 2,
+                        );
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(x - 2 * scale, y - 52 * scale);
+                        ctx.lineTo(x + 2 * scale, y - 52 * scale);
+                        ctx.stroke();
+                        break;
+                    case 2: // LDM Entity Group Member - ID Badge
+                        ctx.fillStyle = "#fff";
+                        ctx.fillRect(
+                            x - 8 * scale,
+                            y - 25 * scale,
+                            8 * scale,
+                            6 * scale,
+                        );
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(
+                            x - 8 * scale,
+                            y - 25 * scale,
+                            8 * scale,
+                            6 * scale,
+                        );
+                        ctx.fillStyle = "#000";
+                        ctx.font = 8 * scale + "px Arial";
+                        ctx.textAlign = "center";
+                        ctx.fillText("ID", x - 4 * scale, y - 20 * scale);
+                        break;
+                }
+            }
+
+            function drawCharacterSelect() {
+                // Fantasy background
+                ctx.fillStyle = "#1a1a2e";
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 36px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Choose Your Character", 400, 80);
+
+                ctx.fillStyle = "white";
+                ctx.font = "18px Arial";
+                ctx.fillText(
+                    "Each character has unique data governance challenges",
+                    400,
+                    120,
+                );
+
+                // Draw character options
+                for (let i = 0; i < characters.length; i++) {
+                    const character = characters[i];
+                    const btn = gameState.characterButtons[i];
+
+                    // Character preview box - 30% shorter than previous
+                    const boxHeight = 180 * 2.5 * 0.7; // 315 pixels tall (30% shorter)
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+                    ctx.fillRect(
+                        btn.x - 30,
+                        btn.y - 315,
+                        btn.width + 60,
+                        boxHeight,
+                    );
+                    ctx.strokeStyle = character.color;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(
+                        btn.x - 30,
+                        btn.y - 315,
+                        btn.width + 60,
+                        boxHeight,
+                    );
+
+                    // Background box behind character sprite for better visibility
+                    const spriteBoxSize = 80;
+                    const spriteX = btn.x + btn.width / 2;
+                    const spriteY = btn.y - 250;
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.9)"; // Light background
+                    ctx.fillRect(
+                        spriteX - spriteBoxSize / 2,
+                        spriteY - spriteBoxSize / 2,
+                        spriteBoxSize,
+                        spriteBoxSize
+                    );
+                    ctx.strokeStyle = character.color;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(
+                        spriteX - spriteBoxSize / 2,
+                        spriteY - spriteBoxSize / 2,
+                        spriteBoxSize,
+                        spriteBoxSize
+                    );
+
+                    // Draw character sprite - adjusted for shorter box
+                    drawCharacterSprite(btn.x + btn.width / 2, btn.y - 250, i);
+
+                    // Character name with white color and black outline for visibility - positioned below sprite
+                    ctx.fillStyle = "#000";
+                    ctx.lineWidth = 3;
+                    ctx.strokeText(
+                        character.name,
+                        btn.x + btn.width / 2,
+                        btn.y - 180,
+                    );
+                    ctx.fillStyle = "#fff";
+                    ctx.font = "bold 16px Arial";
+                    ctx.fillText(
+                        character.name,
+                        btn.x + btn.width / 2,
+                        btn.y - 180,
+                    );
+
+                    // Character description - ensure centered alignment and proper wrapping
+                    ctx.fillStyle = "#fff";
+                    ctx.font = "12px Arial";
+                    ctx.textAlign = "center"; // Ensure center alignment for descriptions
+                    const words = character.description.split(" ");
+                    let line = "";
+                    let yOffset = btn.y - 150;
+                    const maxWidth = btn.width - 20; // Leave some padding
+
+                    for (let j = 0; j < words.length; j++) {
+                        const testLine = line + words[j] + " ";
+                        const metrics = ctx.measureText(testLine);
+
+                        if (metrics.width > maxWidth && j > 0) {
+                            ctx.fillText(
+                                line.trim(),
+                                btn.x + btn.width / 2,
+                                yOffset,
+                            );
+                            line = words[j] + " ";
+                            yOffset += 16; // Slightly more line spacing
+                        } else {
+                            line = testLine;
+                        }
+                    }
+                    if (line.trim()) {
+                        ctx.fillText(
+                            line.trim(),
+                            btn.x + btn.width / 2,
+                            yOffset,
+                        );
+                    }
+
+                    // Select button - different appearance for completed characters
+                    if (gameState.completedCharacters.includes(i)) {
+                        // Grayed out button for completed characters
+                        ctx.fillStyle = "#666666";
+                        ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                        ctx.fillStyle = "#32CD32"; // Green color for COMPLETED text
+                        ctx.font = "bold 14px Arial";
+                        ctx.fillText(
+                            "COMPLETED",
+                            btn.x + btn.width / 2,
+                            btn.y + btn.height / 2 + 5,
+                        );
+                        
+                        // Gold star indicator
+                        ctx.fillStyle = "#FFD700"; // Gold color
+                        ctx.font = "bold 24px Arial";
+                        ctx.textAlign = "center";
+                        ctx.fillText("★", btn.x + btn.width - 15, btn.y + 15);
+                        
+                        // "COMPLETED" text below character name
+                        ctx.fillStyle = "#32CD32"; // Lime green
+                        ctx.font = "bold 12px Arial";
+                        ctx.fillText("COMPLETED", btn.x + btn.width / 2, btn.y - 160);
+                    } else {
+                        // Normal selectable button
+                        ctx.fillStyle = character.color;
+                        ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                        ctx.fillStyle = "white";
+                        ctx.font = "bold 14px Arial";
+                        ctx.fillText(
+                            "SELECT",
+                            btn.x + btn.width / 2,
+                            btn.y + btn.height / 2 + 5,
+                        );
+                    }
+                }
+            }
+
+            function drawWorldIntro() {
+                const world = worlds[gameState.currentWorld];
+                if (!world) return;
+
+                // Draw themed background
+                drawWorldBackground(gameState.currentWorld);
+
+                // Get themed colors based on world
+                let boxColor, textColor;
+                switch (gameState.currentWorld) {
+                    case 1: // Modelling - Blue/Silver
+                        boxColor = "rgba(70, 130, 180, 0.9)";
+                        textColor = "white";
+                        break;
+                    case 2: // Testing - Green/Earth
+                        boxColor = "rgba(34, 139, 34, 0.9)";
+                        textColor = "white";
+                        break;
+                    case 3: // Data Quality - Gold/Purple
+                        boxColor = "rgba(138, 43, 226, 0.9)";
+                        textColor = "#FFD700";
+                        break;
+                }
+
+                // Title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 36px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(world.name, 400, 120);
+
+                // Theme subtitle
+                ctx.fillStyle = "white";
+                ctx.font = "24px Arial";
+                ctx.fillText(world.theme, 400, 160);
+
+                // Colored introduction text box
+                const introBoxHeight =
+                    calculateTextHeight(world.intro, 18, 680) + 40;
+                ctx.fillStyle = boxColor;
+                ctx.fillRect(60, 190, 680, introBoxHeight);
+                ctx.strokeStyle = textColor;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(60, 190, 680, introBoxHeight);
+
+                // Introduction text
+                ctx.fillStyle = textColor;
+                ctx.font = "18px Arial";
+
+                // Wrap intro text
+                const words = world.intro.split(" ");
+                let line = "";
+                let yOffset = 220;
+
+                for (let i = 0; i < words.length; i++) {
+                    const testLine = line + words[i] + " ";
+                    const metrics = ctx.measureText(testLine);
+
+                    if (metrics.width > 640 && i > 0) {
+                        ctx.fillText(line, 400, yOffset);
+                        line = words[i] + " ";
+                        yOffset += 25;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                ctx.fillText(line, 400, yOffset);
+
+                // Equipment preview
+                ctx.font = "bold 20px Arial";
+                ctx.fillStyle = "#FFD700";
+                ctx.fillText(
+                    `Reward: ${world.equipment}`,
+                    400,
+                    190 + introBoxHeight + 40,
+                );
+
+                // Character name
+                const character = characters[gameState.selectedCharacter];
+                ctx.fillStyle = character.color;
+                ctx.font = "16px Arial";
+                ctx.fillText(
+                    `Playing as: ${character.name}`,
+                    400,
+                    190 + introBoxHeight + 70,
+                );
+
+                // Enter button
+                const btn = gameState.worldIntroButton;
+                ctx.fillStyle = "#f44336";
+                ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Arial";
+                ctx.fillText(
+                    "Enter World",
+                    btn.x + btn.width / 2,
+                    btn.y + btn.height / 2 + 6,
+                );
+            }
+
+            function drawRoom() {
+                const world = worlds[gameState.currentWorld];
+                if (!world) return;
+
+                const characterQuestions =
+                    world.questions[gameState.selectedCharacter];
+                if (!characterQuestions) return;
+
+                const question =
+                    characterQuestions[gameState.currentQuestion - 1];
+                if (!question) return;
+
+                // Draw themed background based on current world
+                drawWorldBackground(gameState.currentWorld);
+
+                // Calculate question box height needed
+                let questionHeight =
+                    calculateTextHeight(question.question, 18, 680) + 50; // base height + padding
+                questionHeight = Math.max(questionHeight, 120); // minimum height
+
+                // Question board
+                ctx.fillStyle = "white";
+                ctx.fillRect(50, 50, 700, questionHeight);
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 3;
+                ctx.strokeRect(50, 50, 700, questionHeight);
+
+                // Question text
+                ctx.fillStyle = "#000";
+                ctx.font = "18px Arial";
+                ctx.textAlign = "center";
+
+                // Wrap long question text
+                const words = question.question.split(" ");
+                let line = "";
+                let yOffset = 80;
+
+                for (let i = 0; i < words.length; i++) {
+                    const testLine = line + words[i] + " ";
+                    const metrics = ctx.measureText(testLine);
+
+                    if (metrics.width > 680 && i > 0) {
+                        ctx.fillText(line, 400, yOffset);
+                        line = words[i] + " ";
+                        yOffset += 22;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                ctx.fillText(line, 400, yOffset);
+
+                // World and question progress - show actual total for current character
+                const currentCharacterQuestions =
+                    world.questions[gameState.selectedCharacter];
+                ctx.font = "16px Arial";
+                ctx.fillText(
+                    `${world.name} - Question ${gameState.currentQuestion} of ${currentCharacterQuestions.length}`,
+                    400,
+                    yOffset + 30,
+                );
+
+                // Calculate answer box heights and use the largest
+                const maxAnswerHeight =
+                    Math.max(
+                        calculateTextHeight(question.answers[0], 14, 150),
+                        calculateTextHeight(question.answers[1], 14, 150),
+                        calculateTextHeight(question.answers[2], 14, 150),
+                    ) + 20; // padding
+
+                // Draw answer text above doors
+                const doorPositions = [200, 400, 600];
+                for (let i = 0; i < 3; i++) {
+                    drawAnswerText(
+                        doorPositions[i],
+                        280,
+                        question.answers[i],
+                        maxAnswerHeight,
+                    );
+                    drawThemedDoor(
+                        doorPositions[i],
+                        350,
+                        i + 1,
+                        gameState.currentWorld,
+                    );
+                }
+
+                // Draw player
+                drawPlayer(gameState.playerX, gameState.playerY);
+            }
+
+            function calculateTextHeight(text, fontSize, maxWidth) {
+                ctx.font = fontSize + "px Arial";
+                const words = text.split(" ");
+                let line = "";
+                let lines = 1;
+
+                for (let i = 0; i < words.length; i++) {
+                    const testLine = line + words[i] + " ";
+                    const metrics = ctx.measureText(testLine);
+
+                    if (metrics.width > maxWidth && i > 0) {
+                        lines++;
+                        line = words[i] + " ";
+                    } else {
+                        line = testLine;
+                    }
+                }
+
+                return lines * (fontSize + 4); // line height
+            }
+
+            function drawWorldBackground(worldNum) {
+                if (worldNum === 1) {
+                    // Architect's Tower - Deep blues and silvers
+                    const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                    gradient.addColorStop(0, "#1e3a8a");
+                    gradient.addColorStop(1, "#3b82f6");
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, 800, 600);
+
+                    // Stone walls
+                    ctx.fillStyle = "#6b7280";
+                    ctx.fillRect(0, 400, 800, 100);
+
+                    // Floor
+                    ctx.fillStyle = "#374151";
+                    ctx.fillRect(0, 500, 800, 100);
+
+                    // Arched windows
+                    ctx.fillStyle = "#87ceeb";
+                    ctx.beginPath();
+                    ctx.arc(150, 200, 40, 0, Math.PI);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(650, 200, 40, 0, Math.PI);
+                    ctx.fill();
+                } else if (worldNum === 2) {
+                    // Alchemist's Workshop - Greens and earth tones
+                    const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                    gradient.addColorStop(0, "#065f46");
+                    gradient.addColorStop(1, "#059669");
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, 800, 600);
+
+                    // Stone walls
+                    ctx.fillStyle = "#78716c";
+                    ctx.fillRect(0, 400, 800, 100);
+
+                    // Floor
+                    ctx.fillStyle = "#57534e";
+                    ctx.fillRect(0, 500, 800, 100);
+
+                    // Shelves with bottles
+                    ctx.fillStyle = "#8b4513";
+                    ctx.fillRect(50, 250, 100, 20);
+                    ctx.fillRect(650, 250, 100, 20);
+
+                    // Bottles
+                    for (let i = 0; i < 5; i++) {
+                        ctx.fillStyle = "#10b981";
+                        ctx.fillRect(60 + i * 15, 240, 8, 15);
+                        ctx.fillRect(660 + i * 15, 240, 8, 15);
+                    }
+                } else if (worldNum === 3) {
+                    // Treasure Vault - Golds and purples
+                    const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                    gradient.addColorStop(0, "#581c87");
+                    gradient.addColorStop(1, "#7c3aed");
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, 800, 600);
+
+                    // Crystal walls
+                    ctx.fillStyle = "#a78bfa";
+                    ctx.fillRect(0, 400, 800, 100);
+
+                    // Floor
+                    ctx.fillStyle = "#6d28d9";
+                    ctx.fillRect(0, 500, 800, 100);
+
+                    // Crystals
+                    ctx.fillStyle = "#fbbf24";
+                    for (let i = 0; i < 6; i++) {
+                        const x = 100 + i * 120;
+                        ctx.beginPath();
+                        ctx.moveTo(x, 250);
+                        ctx.lineTo(x - 15, 300);
+                        ctx.lineTo(x + 15, 300);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+            }
+
+            function drawAnswerText(x, y, text, height = 80) {
+                // Background for answer text
+                ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+                ctx.fillRect(x - 80, y - height / 2, 160, height);
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x - 80, y - height / 2, 160, height);
+
+                // Answer text (wrapped)
+                ctx.fillStyle = "#000";
+                ctx.font = "14px Arial";
+                ctx.textAlign = "center";
+                const words = text.split(" ");
+                let line = "";
+                let yOffset = y - height / 2 + 20;
+
+                for (let i = 0; i < words.length; i++) {
+                    const testLine = line + words[i] + " ";
+                    const metrics = ctx.measureText(testLine);
+
+                    if (metrics.width > 150 && i > 0) {
+                        ctx.fillText(line, x, yOffset);
+                        line = words[i] + " ";
+                        yOffset += 16;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                ctx.fillText(line, x, yOffset);
+            }
+
+            function drawThemedDoor(x, y, number, worldNum) {
+                if (worldNum === 1) {
+                    // Architect's Tower doors - Stone archways
+                    ctx.fillStyle = "#6b7280";
+                    ctx.fillRect(x - 50, y, 100, 150);
+                    ctx.beginPath();
+                    ctx.arc(x, y, 50, 0, Math.PI);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#1f2937";
+                    ctx.fillRect(x - 45, y + 10, 90, 135);
+
+                    // Golden number
+                    ctx.fillStyle = "#fbbf24";
+                    ctx.font = "bold 32px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(number.toString(), x, y + 85);
+                } else if (worldNum === 2) {
+                    // Alchemist's Workshop doors - Cabinet doors
+                    ctx.fillStyle = "#8b4513";
+                    ctx.fillRect(x - 50, y, 100, 150);
+
+                    ctx.fillStyle = "#a0522d";
+                    ctx.fillRect(x - 45, y + 5, 90, 140);
+
+                    // Copper handle
+                    ctx.fillStyle = "#b45309";
+                    ctx.beginPath();
+                    ctx.arc(x + 30, y + 75, 8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Number on label
+                    ctx.fillStyle = "#000";
+                    ctx.font = "bold 24px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(number.toString(), x, y + 85);
+                } else if (worldNum === 3) {
+                    // Treasure Vault doors - Crystal chambers
+                    ctx.fillStyle = "#7c3aed";
+                    ctx.fillRect(x - 50, y, 100, 150);
+
+                    ctx.fillStyle = "#a78bfa";
+                    ctx.fillRect(x - 45, y + 5, 90, 140);
+
+                    // Gold trim
+                    ctx.strokeStyle = "#fbbf24";
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(x - 45, y + 5, 90, 140);
+
+                    // Glowing number
+                    ctx.fillStyle = "#fbbf24";
+                    ctx.font = "bold 28px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(number.toString(), x, y + 85);
+
+                    // Sparkle effect
+                    const time = Date.now() * 0.005;
+                    for (let i = 0; i < 3; i++) {
+                        const sparkleX = x + Math.sin(time + i) * 20;
+                        const sparkleY = y + 40 + Math.cos(time + i) * 30;
+                        ctx.fillStyle = "#fbbf24";
+                        ctx.beginPath();
+                        ctx.arc(sparkleX, sparkleY, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            function drawCharacterSprite(x, y, characterIndex) {
+                const bounce = Math.sin(Date.now() / 200) * 2;
+                const character = characters[characterIndex];
+
+                // Body (different suit colors per character)
+                ctx.fillStyle = character.color;
+                ctx.fillRect(x - 6, y + bounce - 10, 12, 16);
+
+                // Head
+                ctx.fillStyle = "#fdbcb4";
+                ctx.fillRect(x - 4, y + bounce - 20, 8, 8);
+
+                // Arms
+                ctx.fillStyle = character.color;
+                ctx.fillRect(x - 10, y + bounce - 8, 4, 12);
+                ctx.fillRect(x + 6, y + bounce - 8, 4, 12);
+
+                // Legs
+                ctx.fillStyle = character.color;
+                ctx.fillRect(x - 8, y + bounce + 6, 4, 10);
+                ctx.fillRect(x + 4, y + bounce + 6, 4, 10);
+
+                // Character-specific accessories
+                switch (characterIndex) {
+                    case 0: // LDM Entity Group Owner - Briefcase
+                        ctx.fillStyle = "#8b4513";
+                        ctx.fillRect(x - 8, y + bounce - 5, 4, 6);
+                        ctx.fillRect(x + 4, y + bounce - 5, 4, 6);
+                        break;
+                    case 1: // EDW Data Steward - Glasses and Clipboard
+                        // Glasses
+                        ctx.fillStyle = "#000";
+                        ctx.fillRect(x - 3, y + bounce - 16, 2, 1);
+                        ctx.fillRect(x + 1, y + bounce - 16, 2, 1);
+                        // Clipboard
+                        ctx.fillStyle = "#ddd";
+                        ctx.fillRect(x + 8, y + bounce - 12, 3, 8);
+                        ctx.fillStyle = "#000";
+                        ctx.fillRect(x + 8, y + bounce - 11, 3, 1);
+                        break;
+                    case 2: // LDM Entity Group Member - ID Badge
+                        // ID Badge
+                        ctx.fillStyle = "#fff";
+                        ctx.fillRect(x - 2, y + bounce - 6, 4, 3);
+                        ctx.fillStyle = "#000";
+                        ctx.fillRect(x - 1, y + bounce - 5, 2, 1);
+                        break;
+                }
+
+                // Eyes
+                ctx.fillStyle = "#000";
+                ctx.fillRect(x - 2, y + bounce - 18, 1, 1);
+                ctx.fillRect(x + 1, y + bounce - 18, 1, 1);
+            }
+
+            function drawPlayer(x, y) {
+                // Animation
+                if (gameState.isMoving) {
+                    gameState.animationFrame += 0.3;
+                }
+
+                const walkOffset = Math.sin(gameState.animationFrame) * 3;
+                const character = characters[gameState.selectedCharacter];
+
+                // Suit body (jacket) - use character color
+                ctx.fillStyle = character.color;
+                ctx.fillRect(x - 15, y - 40, 30, 40);
+
+                // Shirt
+                ctx.fillStyle = "#ECF0F1"; // White shirt
+                ctx.fillRect(x - 12, y - 38, 24, 25);
+
+                // Tie
+                ctx.fillStyle = "#E74C3C"; // Red tie
+                ctx.fillRect(x - 3, y - 35, 6, 20);
+
+                // Character-specific accessories
+                switch (gameState.selectedCharacter) {
+                    case 0: // LDM Entity Group Owner - Briefcase
+                        ctx.fillStyle = "#8B4513";
+                        ctx.fillRect(x + 18, y - 15, 12, 8);
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x + 18, y - 15, 12, 8);
+                        // Handle
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(x + 21, y - 15);
+                        ctx.lineTo(x + 21, y - 18);
+                        ctx.lineTo(x + 27, y - 18);
+                        ctx.lineTo(x + 27, y - 15);
+                        ctx.stroke();
+                        break;
+                    case 1: // EDW Data Steward - Glasses and Clipboard
+                        // Glasses
+                        ctx.fillStyle = "#000";
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(x - 6, y - 52, 4, 0, Math.PI * 2);
+                        ctx.arc(x + 6, y - 52, 4, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(x - 2, y - 52);
+                        ctx.lineTo(x + 2, y - 52);
+                        ctx.stroke();
+                        // Clipboard
+                        ctx.fillStyle = "#D2B48C";
+                        ctx.fillRect(x - 35, y - 20, 8, 12);
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x - 35, y - 20, 8, 12);
+                        break;
+                    case 2: // LDM Entity Group Member - ID Badge
+                        ctx.fillStyle = "#fff";
+                        ctx.fillRect(x - 8, y - 25, 8, 6);
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x - 8, y - 25, 8, 6);
+                        ctx.fillStyle = "#000";
+                        ctx.font = "8px Arial";
+                        ctx.textAlign = "center";
+                        ctx.fillText("ID", x - 4, y - 20);
+                        break;
+                }
+
+                // Suit jacket buttons
+                ctx.fillStyle = "#34495E";
+                ctx.beginPath();
+                ctx.arc(x - 8, y - 25, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(x - 8, y - 15, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Head
+                ctx.fillStyle = "#FFDBAC";
+                ctx.beginPath();
+                ctx.arc(x, y - 50, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Eyes
+                ctx.fillStyle = "#000";
+                ctx.fillRect(x - 5, y - 55, 2, 2);
+                ctx.fillRect(x + 3, y - 55, 2, 2);
+
+                // Mouth (small smile)
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(x, y - 48, 3, 0, Math.PI);
+                ctx.stroke();
+
+                // Arms in suit sleeves
+                ctx.strokeStyle = "#2C3E50";
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(x - 15, y - 30);
+                ctx.lineTo(x - 25, y - 20 + walkOffset);
+                ctx.moveTo(x + 15, y - 30);
+                ctx.lineTo(x + 25, y - 20 - walkOffset);
+                ctx.stroke();
+
+                // Hands
+                ctx.fillStyle = "#FFDBAC";
+                ctx.beginPath();
+                ctx.arc(x - 25, y - 20 + walkOffset, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(x + 25, y - 20 - walkOffset, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Suit pants
+                ctx.strokeStyle = "#2C3E50";
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.moveTo(x - 8, y);
+                ctx.lineTo(x - 15, y + 20 - walkOffset);
+                ctx.moveTo(x + 8, y);
+                ctx.lineTo(x + 15, y + 20 + walkOffset);
+                ctx.stroke();
+
+                // Dress shoes
+                ctx.fillStyle = "#000";
+                ctx.fillRect(x - 18, y + 18 - walkOffset, 8, 4);
+                ctx.fillRect(x + 10, y + 18 + walkOffset, 8, 4);
+
+                // Equipment
+                if (gameState.hasHelmet) {
+                    // Helmet
+                    ctx.fillStyle = "#FFD700";
+                    ctx.beginPath();
+                    ctx.arc(x, y - 50, 15, 0, Math.PI);
+                    ctx.fill();
+
+                    // Eye holes
+                    ctx.fillStyle = "#000";
+                    ctx.fillRect(x - 8, y - 55, 4, 6);
+                    ctx.fillRect(x + 4, y - 55, 4, 6);
+                }
+
+                if (gameState.hasArmor) {
+                    // Armor
+                    ctx.fillStyle = "#C0C0C0";
+                    ctx.fillRect(x - 18, y - 42, 36, 35);
+
+                    // Shoulder pads
+                    ctx.fillRect(x - 22, y - 42, 8, 15);
+                    ctx.fillRect(x + 14, y - 42, 8, 15);
+                }
+
+                if (gameState.hasSword) {
+                    // Sword
+                    ctx.strokeStyle = "#C0C0C0";
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.moveTo(x + 30, y - 40);
+                    ctx.lineTo(x + 30, y - 10);
+                    ctx.stroke();
+
+                    // Handle
+                    ctx.strokeStyle = "#8B4513";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(x + 30, y - 10);
+                    ctx.lineTo(x + 30, y);
+                    ctx.stroke();
+
+                    // Guard
+                    ctx.strokeStyle = "#FFD700";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(x + 20, y - 10);
+                    ctx.lineTo(x + 40, y - 10);
+                    ctx.stroke();
+                }
+            }
+
+            function drawMonster() {
+                const frame = gameState.monsterFrame;
+                const size = Math.min(frame * 10, 600);
+                const alpha = Math.min(frame * 0.02, 0.8);
+
+                // Dark overlay
+                ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Monster
+                const centerX = 400;
+                const centerY = 300 + (600 - size) / 2;
+
+                ctx.fillStyle = "#228B22";
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, size / 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (frame > 20) {
+                    // Eyes
+                    ctx.fillStyle = "#FF0000";
+                    ctx.beginPath();
+                    ctx.arc(
+                        centerX - size / 6,
+                        centerY - size / 6,
+                        size / 12,
+                        0,
+                        Math.PI * 2,
+                    );
+                    ctx.arc(
+                        centerX + size / 6,
+                        centerY - size / 6,
+                        size / 12,
+                        0,
+                        Math.PI * 2,
+                    );
+                    ctx.fill();
+
+                    // Mouth
+                    ctx.fillStyle = "#000";
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY + size / 8, size / 8, 0, Math.PI);
+                    ctx.fill();
+
+                    // Teeth
+                    ctx.fillStyle = "white";
+                    for (let i = -3; i <= 3; i++) {
+                        ctx.fillRect(
+                            centerX + (i * size) / 20 - 2,
+                            centerY + size / 8 - 10,
+                            4,
+                            20,
+                        );
+                    }
+                }
+
+                gameState.monsterFrame++;
+                if (gameState.monsterFrame > 80) {
+                    gameState.gameOver = true;
+                    gameState.monsterAnimation = false;
+                    restartButton.textContent = "Try Again"; // Set button text for game over
+                    restartButton.classList.add("visible");
+                }
+            }
+
+            function drawEquipmentReward() {
+                // Dark overlay
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Dialog box
+                ctx.fillStyle = "white";
+                ctx.fillRect(200, 200, 400, 200);
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 3;
+                ctx.strokeRect(200, 200, 400, 200);
+
+                // Congratulations text
+                ctx.fillStyle = "#000";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Congratulations!", 400, 240);
+
+                ctx.font = "18px Arial";
+                ctx.fillText(
+                    `You earned the ${gameState.equipmentRewardText}!`,
+                    400,
+                    280,
+                );
+
+                // Draw equipment icon
+                const iconX = 400;
+                const iconY = 320;
+
+                if (gameState.equipmentRewardText.includes("Helmet")) {
+                    // Helmet
+                    ctx.fillStyle = "#FFD700";
+                    ctx.beginPath();
+                    ctx.arc(iconX, iconY, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "#000";
+                    ctx.fillRect(iconX - 10, iconY - 5, 5, 8);
+                    ctx.fillRect(iconX + 5, iconY - 5, 5, 8);
+                } else if (gameState.equipmentRewardText.includes("Armor")) {
+                    // Armor
+                    ctx.fillStyle = "#C0C0C0";
+                    ctx.fillRect(iconX - 20, iconY - 15, 40, 30);
+                    ctx.fillRect(iconX - 25, iconY - 15, 10, 15);
+                    ctx.fillRect(iconX + 15, iconY - 15, 10, 15);
+                } else if (gameState.equipmentRewardText.includes("Sword")) {
+                    // Sword
+                    ctx.strokeStyle = "#C0C0C0";
+                    ctx.lineWidth = 8;
+                    ctx.beginPath();
+                    ctx.moveTo(iconX, iconY - 20);
+                    ctx.lineTo(iconX, iconY + 10);
+                    ctx.stroke();
+                    ctx.strokeStyle = "#8B4513";
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.moveTo(iconX, iconY + 10);
+                    ctx.lineTo(iconX, iconY + 25);
+                    ctx.stroke();
+                    ctx.strokeStyle = "#FFD700";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(iconX - 15, iconY + 10);
+                    ctx.lineTo(iconX + 15, iconY + 10);
+                    ctx.stroke();
+                }
+
+                // Next room button
+                const btn = gameState.nextRoomButton;
+                ctx.fillStyle = "#f44336";
+                ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Arial";
+                ctx.fillText(
+                    "Go to next room",
+                    btn.x + btn.width / 2,
+                    btn.y + btn.height / 2 + 6,
+                );
+            }
+
+            function drawBossFight() {
+                // Draw database corruption background
+                drawDatabaseCorruptionBackground();
+
+                // Draw player
+                drawPlayer(gameState.playerX, gameState.playerY);
+
+                // Draw enhanced boss (Bad Data dragon)
+                drawEnhancedBoss();
+
+                // Health bar
+                drawHealthBar();
+            }
+
+
+
+            function drawDatabaseCorruptionBackground() {
+                const healthPercent = gameState.bossHealth / gameState.bossMaxHealth;
+                const time = Date.now() * 0.001;
+
+                // Dark server room background with gradient
+                const gradient = ctx.createLinearGradient(0, 0, 0, 600);
+                gradient.addColorStop(0, "#1a1a1a");
+                gradient.addColorStop(1, "#2c2c2c");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Subtle grid pattern for server rack layout
+                ctx.strokeStyle = "rgba(100, 100, 100, 0.1)";
+                ctx.lineWidth = 1;
+                for (let x = 0; x < 800; x += 50) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, 600);
+                    ctx.stroke();
+                }
+                for (let y = 0; y < 600; y += 40) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(800, y);
+                    ctx.stroke();
+                }
+
+                // Scrolling error message bands (only show when boss health > 0)
+                if (healthPercent > 0) {
+                    drawErrorMessageBands(healthPercent, time);
+                    drawSystemStatusIndicators(healthPercent);
+                    drawFloatingCorruption(healthPercent, time);
+                    drawServerRackEffects(healthPercent, time);
+                }
+
+                // Progressive healing messages
+                if (healthPercent < 0.5) {
+                    drawRecoveryMessages(healthPercent);
+                }
+
+                // Floor (server room floor)
+                ctx.fillStyle = "#3a3a3a";
+                ctx.fillRect(0, 500, 800, 100);
+                
+                // Floor tile lines
+                ctx.strokeStyle = "rgba(80, 80, 80, 0.5)";
+                ctx.lineWidth = 1;
+                for (let x = 0; x < 800; x += 100) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 500);
+                    ctx.lineTo(x, 600);
+                    ctx.stroke();
+                }
+            }
+
+            function drawErrorMessageBands(healthPercent, time) {
+                const opacity = healthPercent * 0.8;
+                
+                // Top band
+                const topMessages = ["CONNECTION TIMEOUT", "DATABASE OFFLINE", "CRITICAL ERROR", "SYSTEM FAILURE"];
+                ctx.fillStyle = `rgba(255, 68, 68, ${opacity})`;
+                ctx.font = "14px monospace";
+                let topX = (time * -50) % 800;
+                for (let i = 0; i < 3; i++) {
+                    const msg = topMessages[Math.floor((time * 0.1 + i) % topMessages.length)];
+                    ctx.fillText(msg, topX + i * 300, 50);
+                }
+
+                // Middle band
+                const midMessages = ["TABLE 'users' CRASHED", "DEADLOCK DETECTED", "REPLICATION FAILED", "INDEX CORRUPTED"];
+                ctx.fillStyle = `rgba(255, 136, 0, ${opacity})`;
+                let midX = (time * 30) % 800;
+                for (let i = 0; i < 3; i++) {
+                    const msg = midMessages[Math.floor((time * 0.15 + i) % midMessages.length)];
+                    ctx.fillText(msg, midX + i * 350, 200);
+                }
+
+                // Bottom band
+                const bottomMessages = ["BACKUP CORRUPTION", "MEMORY LEAK", "DISK FULL", "NETWORK ERROR"];
+                ctx.fillStyle = `rgba(255, 100, 100, ${opacity})`;
+                let bottomX = (time * -70) % 800;
+                for (let i = 0; i < 3; i++) {
+                    const msg = bottomMessages[Math.floor((time * 0.12 + i) % bottomMessages.length)];
+                    ctx.fillText(msg, bottomX + i * 280, 350);
+                }
+            }
+
+            function drawSystemStatusIndicators(healthPercent) {
+                // Left side status boxes
+                const statusItems = [
+                    "PRIMARY DB: OFFLINE",
+                    "REPLICA: SYNC FAILED", 
+                    "BACKUP: CORRUPTED",
+                    "CACHE: INVALIDATED"
+                ];
+
+                for (let i = 0; i < statusItems.length; i++) {
+                    const y = 80 + i * 60;
+                    const alpha = healthPercent * 0.9;
+                    
+                    // Status box background
+                    ctx.fillStyle = `rgba(139, 0, 0, ${alpha})`;
+                    ctx.fillRect(10, y, 200, 40);
+                    
+                    // Status indicator dot
+                    ctx.fillStyle = `rgba(255, 0, 0, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(25, y + 20, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Status text
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.font = "12px monospace";
+                    ctx.fillText(statusItems[i], 40, y + 25);
+                }
+
+                // Right side performance graphs
+                const graphLabels = ["CPU", "MEM", "NET", "I/O"];
+                for (let i = 0; i < graphLabels.length; i++) {
+                    const x = 600;
+                    const y = 80 + i * 60;
+                    const alpha = healthPercent * 0.7;
+                    
+                    // Graph background
+                    ctx.fillStyle = `rgba(40, 40, 40, ${alpha})`;
+                    ctx.fillRect(x, y, 180, 30);
+                    
+                    // Critical usage bar
+                    const usage = healthPercent * 100;
+                    ctx.fillStyle = `rgba(255, 0, 0, ${alpha})`;
+                    ctx.fillRect(x + 50, y + 5, (usage / 100) * 120, 20);
+                    
+                    // Label
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.font = "10px monospace";
+                    ctx.fillText(graphLabels[i], x + 5, y + 18);
+                    ctx.fillText(`${Math.floor(usage)}%`, x + 155, y + 18);
+                }
+            }
+
+            function drawFloatingCorruption(healthPercent, time) {
+                const corruptedQueries = [
+                    "SELECT * FR0M us3rs WH3R3 ???",
+                    "NULL NULL UNDEFINED ERROR",
+                    "###DATA_CORRUPT###",
+                    "UPDATE table SET corruption = TRUE",
+                    "DROP TABLE accidentally_clicked;",
+                    "WHERE clause missing...",
+                    "JOIN failed: no relation"
+                ];
+
+                const particleCount = Math.floor(healthPercent * 15);
+                for (let i = 0; i < particleCount; i++) {
+                    const x = (Math.sin(time * 0.5 + i * 0.8) * 300 + 400) % 800;
+                    const y = 600 - ((time * 20 + i * 50) % 650);
+                    const alpha = (healthPercent * 0.6) * (y / 600); // Fade as they rise
+                    
+                    ctx.fillStyle = `rgba(255, 100, 100, ${alpha})`;
+                    ctx.font = "10px monospace";
+                    const query = corruptedQueries[i % corruptedQueries.length];
+                    ctx.fillText(query, x, y);
+                }
+            }
+
+            function drawServerRackEffects(healthPercent, time) {
+                // Server rack outlines on floor with blinking error lights
+                for (let i = 0; i < 4; i++) {
+                    const x = 100 + i * 150;
+                    const rackAlpha = healthPercent * 0.5;
+                    
+                    // Rack outline
+                    ctx.strokeStyle = `rgba(100, 100, 100, ${rackAlpha})`;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x, 520, 80, 60);
+                    
+                    // Blinking error lights
+                    if (Math.sin(time * 3 + i) > 0) {
+                        ctx.fillStyle = `rgba(255, 0, 0, ${rackAlpha})`;
+                        ctx.beginPath();
+                        ctx.arc(x + 10, 530, 4, 0, Math.PI * 2);
+                        ctx.arc(x + 25, 530, 4, 0, Math.PI * 2);
+                        ctx.arc(x + 40, 530, 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    
+                    // Occasional data sparks between racks
+                    if (Math.random() < healthPercent * 0.1 && i < 3) {
+                        ctx.strokeStyle = `rgba(255, 200, 100, ${rackAlpha})`;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(x + 80, 540);
+                        ctx.lineTo(x + 150, 540);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            function drawRecoveryMessages(healthPercent) {
+                const recoveryAlpha = (0.5 - healthPercent) * 2; // Fade in as health decreases
+                if (recoveryAlpha > 0) {
+                    ctx.fillStyle = `rgba(0, 255, 100, ${recoveryAlpha})`;
+                    ctx.font = "16px monospace";
+                    ctx.textAlign = "center";
+                    
+                    if (healthPercent < 0.25) {
+                        ctx.fillText("SYSTEM RECOVERING...", 400, 100);
+                        ctx.fillText("DATA INTEGRITY RESTORED", 400, 120);
+                    } else {
+                        ctx.fillText("RECOVERY IN PROGRESS...", 400, 110);
+                    }
+                    
+                    ctx.textAlign = "left"; // Reset alignment
+                }
+            }
+
+            function drawBossDisappearSmoke() {
+                const bossX = 550; // Same position as dragon
+                const bossY = 300;
+                const frame = gameState.bossDisappearFrame;
+                const maxFrames = 60; // 1 second at 60fps
+
+                // Create expanding smoke clouds
+                const numClouds = 8;
+                for (let i = 0; i < numClouds; i++) {
+                    const angle = (i / numClouds) * Math.PI * 2;
+                    const distance = (frame / maxFrames) * 100; // Expand outward
+                    const x = bossX + Math.cos(angle) * distance;
+                    const y = bossY + Math.sin(angle) * distance * 0.6; // Slightly flattened
+                    
+                    // Smoke opacity decreases over time
+                    const opacity = Math.max(0, 1 - (frame / maxFrames));
+                    const size = 20 + (frame / maxFrames) * 40; // Grow larger
+                    
+                    // Draw smoke puffs
+                    ctx.fillStyle = `rgba(200, 200, 200, ${opacity * 0.8})`;
+                    ctx.beginPath();
+                    ctx.arc(x, y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Add some darker smoke for depth
+                    ctx.fillStyle = `rgba(150, 150, 150, ${opacity * 0.4})`;
+                    ctx.beginPath();
+                    ctx.arc(x + 5, y + 5, size * 0.7, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Add some sparkle effects
+                for (let i = 0; i < 12; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const distance = Math.random() * 80;
+                    const x = bossX + Math.cos(angle) * distance;
+                    const y = bossY + Math.sin(angle) * distance;
+                    
+                    const opacity = Math.max(0, 1 - (frame / maxFrames));
+                    ctx.fillStyle = `rgba(255, 255, 100, ${opacity})`;
+                    ctx.fillRect(x - 2, y - 2, 4, 4);
+                }
+                
+                // "POOF!" text effect
+                if (frame < 30) {
+                    const textOpacity = Math.max(0, 1 - (frame / 30));
+                    ctx.fillStyle = `rgba(255, 255, 255, ${textOpacity})`;
+                    ctx.font = "bold 32px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("POOF!", bossX, bossY - 50);
+                }
+            }
+
+            function drawEnhancedBoss() {
+                // If boss is disappearing, draw smoke effect instead
+                if (gameState.bossDisappearing) {
+                    drawBossDisappearSmoke();
+                    gameState.bossDisappearFrame++;
+                    return;
+                }
+
+                // Large dragon positioned on right side of screen
+                const bossX = 550; // Moved further right to take up right side
+                const bossY = 300;
+                const time = Date.now() * 0.003;
+                const wobble = Math.sin(time) * 3;
+                const breathe = Math.sin(time * 2) * 2; // Breathing animation
+
+                // Flash red if hit with screen shake effect
+                let bossColor = "#228B22"; // Dark green for menacing look
+                let shadowColor = "#1B4D1B";
+                if (gameState.bossHit) {
+                    bossColor = gameState.bossHitFrame % 10 < 5 ? "#FF4444" : "#228B22";
+                    shadowColor = gameState.bossHitFrame % 10 < 5 ? "#FF0000" : "#1B4D1B";
+                    gameState.bossHitFrame++;
+                    if (gameState.bossHitFrame > 30) {
+                        gameState.bossHit = false;
+                    }
+                    // Screen shake effect
+                    ctx.save();
+                    ctx.translate(Math.random() * 4 - 2, Math.random() * 4 - 2);
+                }
+
+                // Dragon shadow for depth
+                ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+                ctx.fillRect(bossX - 120, 480, 200, 20);
+
+                // Main dragon body (much larger)
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX - 80, bossY + breathe, 120, 80);
+
+                // Dragon scales texture
+                ctx.fillStyle = shadowColor;
+                for (let i = 0; i < 5; i++) {
+                    for (let j = 0; j < 3; j++) {
+                        ctx.fillRect(bossX - 70 + i * 20, bossY + 10 + j * 20 + breathe, 15, 15);
+                    }
+                }
+
+                // Dragon neck (thicker and more imposing)
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX - 120, bossY - 40 + wobble + breathe, 60, 60);
+
+                // Dragon head (much larger and more detailed)
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX - 160, bossY - 80 + wobble + breathe, 80, 60);
+
+                // Dragon snout with sharp teeth
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX - 180, bossY - 65 + wobble + breathe, 30, 30);
+                
+                // Sharp teeth
+                ctx.fillStyle = "#FFFFFF";
+                for (let i = 0; i < 4; i++) {
+                    ctx.fillRect(bossX - 175 + i * 6, bossY - 50 + wobble + breathe, 3, 8);
+                }
+                for (let i = 0; i < 4; i++) {
+                    ctx.fillRect(bossX - 175 + i * 6, bossY - 35 + wobble + breathe, 3, 6);
+                }
+
+                // Glowing red eyes (larger and more menacing)
+                const eyeGlow = Math.sin(time * 4) * 0.5 + 0.5;
+                ctx.fillStyle = `rgba(255, 0, 0, ${0.8 + eyeGlow * 0.2})`;
+                ctx.fillRect(bossX - 155, bossY - 70 + wobble + breathe, 12, 12);
+                ctx.fillRect(bossX - 135, bossY - 70 + wobble + breathe, 12, 12);
+                
+                // Eye glow effect
+                ctx.fillStyle = `rgba(255, 100, 100, ${0.3 + eyeGlow * 0.2})`;
+                ctx.fillRect(bossX - 160, bossY - 75 + wobble + breathe, 22, 22);
+                ctx.fillRect(bossX - 140, bossY - 75 + wobble + breathe, 22, 22);
+
+                // Large wings spread wide
+                ctx.fillStyle = shadowColor;
+                // Left wing
+                ctx.fillRect(bossX - 50, bossY - 120 + wobble + breathe, 100, 80);
+                ctx.fillRect(bossX - 30, bossY - 160 + wobble + breathe, 80, 60);
+                // Right wing
+                ctx.fillRect(bossX + 50, bossY - 100 + wobble + breathe, 80, 70);
+                ctx.fillRect(bossX + 70, bossY - 140 + wobble + breathe, 60, 50);
+
+                // Wing details
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX - 40, bossY - 110 + wobble + breathe, 80, 60);
+                ctx.fillRect(bossX + 60, bossY - 90 + wobble + breathe, 60, 50);
+
+                // Curved tail (more dramatic)
+                ctx.fillStyle = bossColor;
+                ctx.fillRect(bossX + 40, bossY + 40 + breathe, 60, 25);
+                ctx.fillRect(bossX + 90, bossY + 55 + breathe, 50, 20);
+                ctx.fillRect(bossX + 130, bossY + 65 + breathe, 40, 15);
+                
+                // Tail spikes
+                ctx.fillStyle = shadowColor;
+                for (let i = 0; i < 6; i++) {
+                    ctx.fillRect(bossX + 50 + i * 15, bossY + 30 + breathe, 5, 15);
+                }
+
+                // Restore context if screen shake was applied
+                if (gameState.bossHit) {
+                    ctx.restore();
+                }
+
+
+
+                // Bad Data text with orbiting corruption
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 20px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Bad Data", bossX, bossY + 120);
+
+                // Orbiting corruption text
+                const corruptionTexts = ["ERROR", "404", "NULL", "CORRUPT"];
+                for (let i = 0; i < corruptionTexts.length; i++) {
+                    const angle = time + (i * Math.PI) / 2;
+                    const orbitX = bossX + Math.cos(angle) * 80;
+                    const orbitY = bossY + Math.sin(angle) * 40;
+
+                    ctx.fillStyle = "#FF0000";
+                    ctx.font = "14px Arial";
+                    ctx.fillText(corruptionTexts[i], orbitX, orbitY);
+                }
+            }
+
+
+
+            function drawHealthBar() {
+                const barWidth = 300;
+                const barHeight = 20;
+                const barX = 450;
+                const barY = 50;
+
+                // Background
+                ctx.fillStyle = "#333";
+                ctx.fillRect(barX, barY, barWidth, barHeight);
+
+                // Health
+                const healthPercent =
+                    gameState.bossHealth / gameState.bossMaxHealth;
+                let healthColor = "#00FF00";
+                if (healthPercent < 0.5) healthColor = "#FFA500";
+                if (healthPercent < 0.25) healthColor = "#FF0000";
+
+                ctx.fillStyle = healthColor;
+                ctx.fillRect(barX, barY, barWidth * healthPercent, barHeight);
+
+                // Border
+                ctx.strokeStyle = "#FFF";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+                // Text
+                ctx.fillStyle = "#FFF";
+                ctx.font = "16px Arial";
+                ctx.textAlign = "left";
+                ctx.fillText(
+                    `Bad Data Health: ${gameState.bossHealth}/${gameState.bossMaxHealth}`,
+                    barX,
+                    barY - 10,
+                );
+            }
+
+            function drawGameOver() {
+                // Dark overlay
+                ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+                ctx.fillRect(0, 0, 800, 600);
+
+                // Monster
+                ctx.fillStyle = "#228B22";
+                ctx.beginPath();
+                ctx.arc(400, 300, 100, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Eyes
+                ctx.fillStyle = "#FF0000";
+                ctx.beginPath();
+                ctx.arc(370, 270, 15, 0, Math.PI * 2);
+                ctx.arc(430, 270, 15, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Game over text
+                ctx.fillStyle = "#FF0000";
+                ctx.font = "bold 48px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("GAME OVER", 400, 150);
+
+                ctx.fillStyle = "white";
+                ctx.font = "24px Arial";
+                ctx.fillText(
+                    "Oh No! You have been eaten by Bad Data!",
+                    400,
+                    450,
+                );
+            }
+
+            function drawTestingIntro() {
+                // Split screen: text left, video right - identical layout to character intro
+                const character = characters[gameState.selectedCharacter];
+                const video = document.getElementById("testingVideo");
+                
+                // Background
+                const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                gradient.addColorStop(0, "#1e1e3f");
+                gradient.addColorStop(1, "#2d1b69");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 800, 600);
+                
+                // Left side - Text area (400px wide)
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, 400, 600);
+                
+                // World title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Testing World", 200, 50);
+                
+                // Character name
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 28px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(character.name, 200, 90);
+                
+                // Character description
+                ctx.fillStyle = "white";
+                ctx.font = "18px Arial";
+                ctx.textAlign = "left";
+                const lines = character.description.split(' ');
+                let currentLine = '';
+                let y = 160;
+                
+                for (let word of lines) {
+                    const testLine = currentLine + word + ' ';
+                    const metrics = ctx.measureText(testLine);
+                    if (metrics.width > 350 && currentLine !== '') {
+                        ctx.fillText(currentLine, 25, y);
+                        currentLine = word + ' ';
+                        y += 25;
+                    } else {
+                        currentLine = testLine;
+                    }
+                }
+                ctx.fillText(currentLine, 25, y);
+                
+                // Character-specific role description (same as Modelling World)
+                const roleDescriptions = [
+                    // LDM Entity Group Owner
+                    "Accountable for the Logical Data Model and data content of a specific entity • Ensures both model and data meet business needs and quality standards • LDM responsibilities: Approving the logical design, Providing business requirements to shape the model, Approving or initiating change requests • Data content responsibilities: Setting data quality requirements, Collaborating with the EDW Data Steward on data issues, Defining what the data should represent and support • Additional Responsibilities: Appointing LDM Entity Group Members to represent all stakeholder units, Taking action during testing phases to ensure model and data function as intended",
+                    
+                    // EDW Data Steward  
+                    "Responsible for testing and ensuring data quality within EDW for their business unit • Acts as a support contact for colleagues using EDW data • LDM responsibilities include: Conducting entry-level and aggregate-level testing of EDW content, Defining and managing data quality checks from the business unit's perspective, Reporting data errors to the LDM Entity Group Owner and Central Data Team • Data content responsibilities include: Assisting in fixing data-related defects in source systems, Defining EDW-related requirements and submitting change requests, Maintaining master data for their respective data area • Plays a central role in quality assurance and ongoing data operations",
+                    
+                    // LDM Entity Group Member
+                    "Supports the LDM Entity Group Owner in creating the Logical Data Model and EDW data content on estimates and volumes • Acts as an ambassador for their business unit within the LDM Entity Group • Ensures their units needs, requirements, and concerns are represented in design and data processes • LDM responsibilities include: Supporting the logical design during both maintenance and development phases, Bringing business proposals that help with the affected in the model • Data content responsibilities include: Defining and managing data quality rules from their unit's perspective, Taking action when data quality issues arise"
+                ];
+                
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "18px Arial";
+                ctx.fillText("Role Description:", 25, y + 60);
+                
+                // Display role description as bullet points
+                ctx.fillStyle = "white";
+                ctx.font = "13px Arial";
+                const roleText = roleDescriptions[gameState.selectedCharacter];
+                const bulletPoints = roleText.split(' • ');
+                let bulletY = y + 90;
+                
+                for (let i = 0; i < bulletPoints.length; i++) {
+                    const bulletPoint = bulletPoints[i];
+                    const words = bulletPoint.split(' ');
+                    let currentLine = '• ';
+                    let lineY = bulletY;
+                    
+                    for (let word of words) {
+                        const testLine = currentLine + word + ' ';
+                        const metrics = ctx.measureText(testLine);
+                        if (metrics.width > 350 && currentLine !== '• ') {
+                            ctx.fillText(currentLine, 25, lineY);
+                            currentLine = '  ' + word + ' ';
+                            lineY += 18;
+                        } else {
+                            currentLine = testLine;
+                        }
+                    }
+                    ctx.fillText(currentLine, 25, lineY);
+                    bulletY = lineY + 25; // Space between bullet points
+                }
+                
+                // Right side - Video area (400px wide)
+                if (video && video.readyState >= 2) {
+                    ctx.drawImage(video, 400, 0, 400, 600);
+                } else {
+                    // Video placeholder
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+                    ctx.fillRect(400, 0, 400, 600);
+                    ctx.strokeStyle = "#FFD700";
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(400, 0, 400, 600);
+                    
+                    ctx.fillStyle = "#FFD700";
+                    ctx.font = "20px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("Loading Video...", 600, 300);
+                }
+                
+                // Continue button
+                const btn = gameState.testingIntroButton;
+                
+                // Show button if video has ended or after 5 seconds
+                if (!video || video.ended || video.currentTime > 5) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                    ctx.fillRect(btn.x - 10, btn.y - 10, btn.width + 20, btn.height + 20);
+                    
+                    ctx.fillStyle = "#f44336";
+                    ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 16px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(
+                        "Continue to Testing World",
+                        btn.x + btn.width / 2,
+                        btn.y + btn.height / 2 + 6
+                    );
+                }
+            }
+
+            function drawDataQualityIntro() {
+                // Split screen: text left, video right - identical layout to character intro
+                const character = characters[gameState.selectedCharacter];
+                const video = document.getElementById("dataQualityVideo");
+                
+                // Background
+                const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                gradient.addColorStop(0, "#1e1e3f");
+                gradient.addColorStop(1, "#2d1b69");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 800, 600);
+                
+                // Left side - Text area (400px wide)
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, 400, 600);
+                
+                // World title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Data Quality World", 200, 50);
+                
+                // Character name
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 28px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(character.name, 200, 90);
+                
+                // Character description
+                ctx.fillStyle = "white";
+                ctx.font = "18px Arial";
+                ctx.textAlign = "left";
+                const lines = character.description.split(' ');
+                let currentLine = '';
+                let y = 160;
+                
+                for (let word of lines) {
+                    const testLine = currentLine + word + ' ';
+                    const metrics = ctx.measureText(testLine);
+                    if (metrics.width > 350 && currentLine !== '') {
+                        ctx.fillText(currentLine, 25, y);
+                        currentLine = word + ' ';
+                        y += 25;
+                    } else {
+                        currentLine = testLine;
+                    }
+                }
+                ctx.fillText(currentLine, 25, y);
+                
+                // Character-specific role description (same as Modelling and Testing Worlds)
+                const roleDescriptions = [
+                    // LDM Entity Group Owner
+                    "Accountable for the Logical Data Model and data content of a specific entity • Ensures both model and data meet business needs and quality standards • LDM responsibilities: Approving the logical design, Providing business requirements to shape the model, Approving or initiating change requests • Data content responsibilities: Setting data quality requirements, Collaborating with the EDW Data Steward on data issues, Defining what the data should represent and support • Additional Responsibilities: Appointing LDM Entity Group Members to represent all stakeholder units, Taking action during testing phases to ensure model and data function as intended",
+                    
+                    // EDW Data Steward  
+                    "Responsible for testing and ensuring data quality within EDW for their business unit • Acts as a support contact for colleagues using EDW data • LDM responsibilities include: Conducting entry-level and aggregate-level testing of EDW content, Defining and managing data quality checks from the business unit's perspective, Reporting data errors to the LDM Entity Group Owner and Central Data Team • Data content responsibilities include: Assisting in fixing data-related defects in source systems, Defining EDW-related requirements and submitting change requests, Maintaining master data for their respective data area • Plays a central role in quality assurance and ongoing data operations",
+                    
+                    // LDM Entity Group Member
+                    "Supports the LDM Entity Group Owner in creating the Logical Data Model and EDW data content on estimates and volumes • Acts as an ambassador for their business unit within the LDM Entity Group • Ensures their units needs, requirements, and concerns are represented in design and data processes • LDM responsibilities include: Supporting the logical design during both maintenance and development phases, Bringing business proposals that help with the affected in the model • Data content responsibilities include: Defining and managing data quality rules from their unit's perspective, Taking action when data quality issues arise"
+                ];
+                
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "18px Arial";
+                ctx.fillText("Role Description:", 25, y + 60);
+                
+                // Display role description as bullet points
+                ctx.fillStyle = "white";
+                ctx.font = "13px Arial";
+                const roleText = roleDescriptions[gameState.selectedCharacter];
+                const bulletPoints = roleText.split(' • ');
+                let bulletY = y + 90;
+                
+                for (let i = 0; i < bulletPoints.length; i++) {
+                    const bulletPoint = bulletPoints[i];
+                    const words = bulletPoint.split(' ');
+                    let currentLine = '• ';
+                    let lineY = bulletY;
+                    
+                    for (let word of words) {
+                        const testLine = currentLine + word + ' ';
+                        const metrics = ctx.measureText(testLine);
+                        if (metrics.width > 350 && currentLine !== '• ') {
+                            ctx.fillText(currentLine, 25, lineY);
+                            currentLine = '  ' + word + ' ';
+                            lineY += 18;
+                        } else {
+                            currentLine = testLine;
+                        }
+                    }
+                    ctx.fillText(currentLine, 25, lineY);
+                    bulletY = lineY + 25; // Space between bullet points
+                }
+                
+                // Right side - Video area (400px wide)
+                if (video && video.readyState >= 2) {
+                    ctx.drawImage(video, 400, 0, 400, 600);
+                } else {
+                    // Video placeholder
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+                    ctx.fillRect(400, 0, 400, 600);
+                    ctx.strokeStyle = "#FFD700";
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(400, 0, 400, 600);
+                    
+                    ctx.fillStyle = "#FFD700";
+                    ctx.font = "20px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("Loading Video...", 600, 300);
+                }
+                
+                // Continue button
+                const btn = gameState.dataQualityIntroButton;
+                
+                // Show button if video has ended or after 5 seconds
+                if (!video || video.ended || video.currentTime > 5) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                    ctx.fillRect(btn.x - 10, btn.y - 10, btn.width + 20, btn.height + 20);
+                    
+                    ctx.fillStyle = "#f44336";
+                    ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 16px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(
+                        "Continue to Data Quality World",
+                        btn.x + btn.width / 2,
+                        btn.y + btn.height / 2 + 6
+                    );
+                }
+            }
+
+            function drawCharacterIntro() {
+                // Split screen: text left, video right
+                const character = characters[gameState.selectedCharacter];
+                const video = document.getElementById("characterVideo");
+                
+                // Background
+                const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                gradient.addColorStop(0, "#1e1e3f");
+                gradient.addColorStop(1, "#2d1b69");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 800, 600);
+                
+                // Left side - Text area (400px wide)
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, 400, 600);
+                
+                // World title
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("Modelling World", 200, 50);
+                
+                // Character name
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 28px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(character.name, 200, 90);
+                
+                // Character description
+                ctx.fillStyle = "white";
+                ctx.font = "18px Arial";
+                ctx.textAlign = "left";
+                const lines = character.description.split(' ');
+                let currentLine = '';
+                let y = 160;
+                
+                for (let word of lines) {
+                    const testLine = currentLine + word + ' ';
+                    const metrics = ctx.measureText(testLine);
+                    if (metrics.width > 350 && currentLine !== '') {
+                        ctx.fillText(currentLine, 25, y);
+                        currentLine = word + ' ';
+                        y += 25;
+                    } else {
+                        currentLine = testLine;
+                    }
+                }
+                ctx.fillText(currentLine, 25, y);
+                
+                // Character-specific role description
+                const roleDescriptions = [
+                    // LDM Entity Group Owner
+                    "Accountable for the Logical Data Model and data content of a specific entity • Ensures both model and data meet business needs and quality standards • LDM responsibilities: Approving the logical design, Providing business requirements to shape the model, Approving or initiating change requests • Data content responsibilities: Setting data quality requirements, Collaborating with the EDW Data Steward on data issues, Defining what the data should represent and support • Additional Responsibilities: Appointing LDM Entity Group Members to represent all stakeholder units, Taking action during testing phases to ensure model and data function as intended",
+                    
+                    // EDW Data Steward  
+                    "Responsible for testing and ensuring data quality within EDW for their business unit • Acts as a support contact for colleagues using EDW data • LDM responsibilities include: Conducting entry-level and aggregate-level testing of EDW content, Defining and managing data quality checks from the business unit's perspective, Reporting data errors to the LDM Entity Group Owner and Central Data Team • Data content responsibilities include: Assisting in fixing data-related defects in source systems, Defining EDW-related requirements and submitting change requests, Maintaining master data for their respective data area • Plays a central role in quality assurance and ongoing data operations",
+                    
+                    // LDM Entity Group Member
+                    "Supports the LDM Entity Group Owner in creating the Logical Data Model and EDW data content on estimates and volumes • Acts as an ambassador for their business unit within the LDM Entity Group • Ensures their units needs, requirements, and concerns are represented in design and data processes • LDM responsibilities include: Supporting the logical design during both maintenance and development phases, Bringing business proposals that help with the affected in the model • Data content responsibilities include: Defining and managing data quality rules from their unit’s perspective, Taking action when data quality issues arise"
+                ];
+                
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "18px Arial";
+                ctx.fillText("Role Description:", 25, y + 60);
+                
+                // Display role description as bullet points
+                ctx.fillStyle = "white";
+                ctx.font = "13px Arial";
+                const roleText = roleDescriptions[gameState.selectedCharacter];
+                const bulletPoints = roleText.split(' • ');
+                let roleY = y + 90;
+                
+                for (let i = 0; i < bulletPoints.length; i++) {
+                    const point = bulletPoints[i].trim();
+                    if (point) {
+                        // Add bullet point
+                        ctx.fillText("•", 25, roleY);
+                        
+                        // Wrap the bullet point text
+                        const words = point.split(' ');
+                        let currentLine = '';
+                        let lineX = 40; // Indent for bullet point
+                        
+                        for (let word of words) {
+                            const testLine = currentLine + word + ' ';
+                            const metrics = ctx.measureText(testLine);
+                            if (metrics.width > 335 && currentLine !== '') {
+                                ctx.fillText(currentLine.trim(), lineX, roleY);
+                                currentLine = word + ' ';
+                                roleY += 18;
+                                lineX = 40; // Maintain indent
+                            } else {
+                                currentLine = testLine;
+                            }
+                        }
+                        if (currentLine.trim()) {
+                            ctx.fillText(currentLine.trim(), lineX, roleY);
+                        }
+                        roleY += 25; // Space between bullet points
+                    }
+                }
+                
+                // Right side - Video area (400px wide)
+                if (video && video.readyState >= 2) {
+                    ctx.drawImage(video, 400, 0, 400, 600);
+                } else {
+                    // Video placeholder
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+                    ctx.fillRect(400, 0, 400, 600);
+                    ctx.strokeStyle = "#FFD700";
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(400, 0, 400, 600);
+                    
+                    ctx.fillStyle = "#FFD700";
+                    ctx.font = "20px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("Loading Video...", 600, 300);
+                }
+                
+                // Continue button
+                const btn = gameState.characterIntroButton;
+                
+                // Show button if video has ended or after 5 seconds (matches working videos)
+                const showButton = !video || video.ended || video.currentTime > 5;
+                
+                // Debug logging
+                if (video) {
+                    console.log(`Character intro: readyState=${video.readyState}, paused=${video.paused}, currentTime=${video.currentTime.toFixed(2)}, ended=${video.ended}, showButton=${showButton}`);
+                } else {
+                    console.log("Character intro: no video element found, showing button");
+                }
+                
+                console.log("Character intro button should show:", showButton);
+                
+                if (showButton) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                    ctx.fillRect(btn.x - 10, btn.y - 10, btn.width + 20, btn.height + 20);
+                    
+                    ctx.fillStyle = "#f44336";
+                    ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 16px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(
+                        "Continue to Modelling World",
+                        btn.x + btn.width / 2,
+                        btn.y + btn.height / 2 + 6
+                    );
+                }
+            }
+
+            function drawVideoIntro() {
+                // Get video element
+                const video = document.getElementById("introVideo");
+                
+                // Draw video full screen if it's loaded (playing or ended)
+                if (video && video.readyState >= 2) {
+                    ctx.drawImage(video, 0, 0, 800, 600);
+                } else {
+                    // Dark fantasy background as fallback
+                    const gradient = ctx.createLinearGradient(0, 0, 800, 600);
+                    gradient.addColorStop(0, "#1e1e3f");
+                    gradient.addColorStop(1, "#2d1b69");
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(0, 0, 800, 600);
+                    
+                    // Debug info
+                    if (video) {
+                        ctx.fillStyle = "yellow";
+                        ctx.font = "14px Arial";
+                        ctx.textAlign = "left";
+                        ctx.fillText(`Video readyState: ${video.readyState}`, 10, 520);
+                        ctx.fillText(`Video paused: ${video.paused}`, 10, 540);
+                        ctx.fillText(`Video currentTime: ${video.currentTime.toFixed(2)}`, 10, 560);
+                        ctx.fillText(`Video error: ${video.error ? video.error.message : 'none'}`, 10, 580);
+                    }
+                }
+
+                // Overlay text on top of video
+                // Semi-transparent background for text readability
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+                ctx.fillRect(0, 40, 800, 120);
+
+                // Title text overlay
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 48px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("The EDW Kingdom is in peril!", 400, 90);
+
+                // Subtitle text overlay
+                ctx.fillStyle = "white";
+                ctx.font = "24px Arial";
+                ctx.fillText("Three heroes must rise to restore order...", 400, 130);
+
+                // Choose your character button - overlay on video
+                const btn = gameState.characterSelectButton;
+                
+                // Only show button if video has ended or after 3 seconds
+                if (!video || video.ended || video.currentTime > 3) {
+                    // Semi-transparent background for button visibility
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                    ctx.fillRect(btn.x - 10, btn.y - 10, btn.width + 20, btn.height + 20);
+                    
+                    ctx.fillStyle = "#f44336";
+                    ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 18px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(
+                        "Choose Your Character",
+                        btn.x + btn.width / 2,
+                        btn.y + btn.height / 2 + 6,
+                    );
+                }
+            }
+
+            function drawVictory() {
+                const video = document.getElementById("winnerVideo");
+                
+                // Full screen video background
+                if (video && video.readyState >= 2) {
+                    ctx.drawImage(video, 0, 0, 800, 600);
+                } else {
+                    // Dark background while video loads
+                    ctx.fillStyle = "#0B1426";
+                    ctx.fillRect(0, 0, 800, 600);
+                    
+                    ctx.fillStyle = "#FFD700";
+                    ctx.font = "20px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("Loading Victory Video...", 400, 300);
+                }
+
+                // Victory text at top of screen
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, 0, 800, 120);
+                
+                ctx.fillStyle = "#FFD700";
+                ctx.font = "bold 48px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("VICTORY!", 400, 50);
+
+                ctx.fillStyle = "white";
+                ctx.font = "24px Arial";
+                ctx.fillText("Data Governance Master!", 400, 85);
+
+                // Hyperlink at bottom of screen
+                ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+                ctx.fillRect(0, 520, 800, 80);
+                
+                ctx.fillStyle = "#4A90E2";
+                ctx.font = "18px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("EDW Data Governance Documentation", 400, 560);
+                
+                // Add hyperlink indicator
+                ctx.strokeStyle = "#4A90E2";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(250, 565);
+                ctx.lineTo(550, 565);
+                ctx.stroke();
+                
+                // Store link area for click detection
+                gameState.documentationLink = { x: 250, y: 540, width: 300, height: 30 };
+            }
+
+            // Main game loop
+            function gameLoop() {
+                // Handle input
+                handleInput();
+
+                // Update attack cooldown
+                if (gameState.attackCooldown > 0) {
+                    gameState.attackCooldown--;
+                }
+
+                // Handle victory delay after boss is defeated
+                if (gameState.bossDefeated && !gameState.gameWon) {
+                    const timeSinceDefeat = Date.now() - gameState.victoryDelayStart;
+                    if (timeSinceDefeat >= 3000) { // 3 seconds delay
+                        gameState.gameWon = true;
+                        // Mark current character as completed
+                        if (!gameState.completedCharacters.includes(gameState.selectedCharacter)) {
+                            gameState.completedCharacters.push(gameState.selectedCharacter);
+                        }
+                        
+                        // Update button text based on completion status
+                        const completedCount = gameState.completedCharacters.length;
+                        if (completedCount === 3) {
+                            restartButton.textContent = "All characters completed";
+                            restartButton.style.backgroundColor = "#32CD32"; // Green color
+                            restartButton.style.cursor = "not-allowed";
+                            restartButton.disabled = true;
+                        } else {
+                            restartButton.textContent = `Return to Character Selector (${completedCount}/3 characters completed)`;
+                            restartButton.style.backgroundColor = ""; // Reset to default
+                            restartButton.style.cursor = "pointer";
+                            restartButton.disabled = false;
+                        }
+                        restartButton.classList.add("visible");
+                        // Start winner video
+                        loadWinnerVideo();
+                    }
+                }
+
+                // Clear canvas
+                ctx.clearRect(0, 0, 800, 600);
+
+                // Draw current game state
+                if (gameState.showIntro) {
+                    drawIntroScreen();
+                } else if (gameState.showVideoIntro) {
+                    drawVideoIntro();
+                    drawMuteIndicator();
+                } else if (gameState.showCharacterSelect) {
+                    drawCharacterSelect();
+                    drawMuteIndicator();
+                } else if (gameState.showCharacterIntro) {
+                    drawCharacterIntro();
+                    drawMuteIndicator();
+                } else if (gameState.showTestingIntro) {
+                    drawTestingIntro();
+                    drawMuteIndicator();
+                } else if (gameState.showDataQualityIntro) {
+                    drawDataQualityIntro();
+                    drawMuteIndicator();
+                } else if (gameState.showWorldIntro) {
+                    drawWorldIntro();
+                    drawMuteIndicator();
+                } else if (gameState.gameWon) {
+                    drawVictory();
+                    drawMuteIndicator();
+                } else if (gameState.gameOver) {
+                    drawGameOver();
+                    drawMuteIndicator();
+                } else if (gameState.monsterAnimation) {
+                    drawRoom();
+                    drawMonster();
+                    drawMuteIndicator();
+                } else if (gameState.equipmentAnimation) {
+                    drawRoom();
+                    drawEquipmentReward();
+                    drawMuteIndicator();
+                } else if (gameState.bossFight || gameState.bossDefeated) {
+                    drawBossFight();
+                    drawMuteIndicator();
+                } else {
+                    drawRoom();
+                    drawMuteIndicator();
+                }
+
+                requestAnimationFrame(gameLoop);
+            }
+
+            // Handle window resize for mobile controls
+            window.addEventListener('resize', () => {
+                setTimeout(initializeMobileControls, 100); // Small delay to ensure resize is complete
+            });
+
+            // Start the game
+            console.log("Starting Data Governance Adventure...");
+            initializeMobileControls();
+            gameLoop();
+        </script>
+    </body>
+</html>
